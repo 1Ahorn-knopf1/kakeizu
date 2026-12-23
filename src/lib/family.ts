@@ -60,7 +60,8 @@ export function resolveBirth(input: Pick<PersonInput, 'birth' | 'approx'>): { y?
   const r = partsToDate(input.birth)
   if (r === null) return {}
   if (typeof r === 'string') return r
-  return { ...r, approx: r.y !== undefined && input.approx ? true : undefined }
+  // 月日まで入っていれば、生年月日がわかっているので推定ではない
+  return { ...r, approx: r.y !== undefined && !r.m && input.approx ? true : undefined }
 }
 
 /** 命日の欄を読み取る。空なら undefined、まちがいはエラー文 */
@@ -306,7 +307,8 @@ export function validate(x: unknown): FamilyData | null {
   const d = x as FamilyData
   if (d.version !== 1 || !Array.isArray(d.people) || !Array.isArray(d.houses) || !Array.isArray(d.events)) return null
   if (!d.people.every((p) => typeof p.id === 'string' && typeof p.name === 'string' && (p.y === undefined || typeof p.y === 'number') && Array.isArray(p.parents))) return null
-  return d
+  // 以前の版で、月日を入れても「推定」の印が残っていた人を直す
+  return { ...d, people: d.people.map((p) => (p.approx && p.m && p.d ? { ...p, approx: undefined } : p)) }
 }
 
 /** 試してみる用の架空の家族 */

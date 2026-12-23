@@ -198,6 +198,22 @@ describe('並び順', () => {
   })
 })
 
+describe('推定の印', () => {
+  it('年齢から年を決めたあと月日を入れたら、推定ではなくなる', () => {
+    const d = sampleData()
+    const r = updatePerson(d, 'aoi', inp({ name: '鈴木 葵', birth: { era: '西暦', y: '2023', m: '8', d: '19' }, approx: true }), { father: 'takashi', mother: 'misaki', spouse: '' })
+    if (typeof r === 'string') throw new Error(r)
+    const p = r.people.find((x) => x.id === 'aoi')!
+    expect(p.approx).toBeUndefined()
+    expect(ageLabelOn(p, { y: 2026, m: 12, d: 24 })).toBe('3歳')
+  })
+  it('以前の版で残った推定の印は、読み込むときに直す', () => {
+    const d = sampleData()
+    d.people[0] = { ...d.people[0], approx: true }
+    expect(validate(d)!.people[0].approx).toBeUndefined()
+  })
+})
+
 describe('命日と月齢', () => {
   it('0歳は月齢を出す', () => {
     expect(ageLabelOn({ y: 2026, m: 5, d: 10 } as Person, { y: 2026, m: 12, d: 24 })).toBe('0歳7か月')

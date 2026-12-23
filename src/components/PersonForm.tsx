@@ -197,7 +197,7 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
           label="生年月日（西暦か和暦）"
           value={f.birth}
           onChange={(birth) => {
-            setF({ ...f, birth, approx: birth.y !== f.birth.y ? false : f.approx })
+            setF({ ...f, birth, approx: birth.y !== f.birth.y || (birth.m && birth.d) ? false : f.approx })
             setErr('')
           }}
         />
