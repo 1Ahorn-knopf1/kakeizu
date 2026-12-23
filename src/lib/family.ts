@@ -1,0 +1,173 @@
+import { parseDate, today } from './dates'
+import type { FamilyData, FamilyEvent, House, Person } from './types'
+
+export const newId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2)
+
+export function emptyData(): FamilyData {
+  return { version: 1, updatedAt: new Date().toISOString(), people: [], houses: [], events: [] }
+}
+
+export type PersonInput = {
+  name: string
+  rel: string
+  mode: 'birth' | 'age'
+  date: string
+  age: string
+  link: 'child' | 'spouse' | 'parent' | 'none'
+  to: string
+  memo?: string
+}
+
+/** 生年月日か今の年齢から、生まれ年などを決める */
+export function resolveBirth(input: Pick<PersonInput, 'mode' | 'date' | 'age'>): { y: number; m?: number; d?: number; approx?: boolean } | string {
+  if (input.mode === 'birth') {
+    const b = parseDate(input.date)
+    if (!b) return '生年月日を入れてください'
+    return { y: b.y, m: b.m, d: b.d }
+  }
+  const a = parseInt(input.age, 10)
+  if (isNaN(a) || a < 0 || a > 130) return '年齢は0〜130で入れてください'
+  return { y: today().y - a, approx: true }
+}
+
+/** 人を追加する。うまくいかないときはエラー文を返す */
+export function addPerson(data: FamilyData, input: PersonInput): { data: FamilyData; id: string } | string {
+  const name = input.name.trim()
+  if (!name) return '名前を入れてください'
+  const birth = resolveBirth(input)
+  if (typeof birth === 'string') return birth
+  const people = data.people.map((p) => ({ ...p, parents: p.parents.slice() }))
+  const id = newId()
+  const topGen = people.length ? Math.min(...people.map((p) => p.gen)) : 1
+  const np: Person = { id, name, rel: input.rel.trim() || '—', ...birth, gen: topGen, parents: [], spouse: null, memo: input.memo?.trim() || undefined }
+  const tg = people.find((p) => p.id === input.to)
+  if (input.link !== 'none' && people.length && !tg) return 'つながる人を選んでください'
+  if (tg && input.link === 'child') {
+    np.gen = tg.gen + 1
+    np.parents = [tg.id]
+    if (tg.spouse && people.some((p) => p.id === tg.spouse)) np.parents.push(tg.spouse)
+  }
+  if (tg && input.link === 'spouse') {
+    if (tg.spouse) return `${tg.name}にはすでに配偶者がいます`
+    np.gen = tg.gen
+    np.spouse = tg.id
+    tg.spouse = id
+  }
+  if (tg && input.link === 'parent') {
+    if (tg.parents.length >= 2) return `${tg.name}の親はすでに2人います`
+    np.gen = tg.gen - 1
+    const other = people.find((p) => p.id === tg.parents[0])
+    tg.parents.push(id)
+    // 同じ人のきょうだいにも親としてつなぐ
+    people.forEach((p) => {
+      if (p !== tg && p.parents.length === tg.parents.length - 1 && p.parents.every((q) => tg.parents.includes(q)) && p.parents.length > 0) p.parents.push(id)
+    })
+    if (other && !other.spouse) {
+      other.spouse = id
+      np.spouse = other.id
+    }
+  }
+  people.push(np)
+  const join = tg && (input.link === 'child' || input.link === 'spouse')
+  const houses = data.houses.map((h) => (join && h.members.includes(tg.id) ? { ...h, members: [...h.members, id] } : h))
+  return { data: touch({ ...data, people, houses }), id }
+}
+
+export function updatePerson(data: FamilyData, id: string, input: Pick<PersonInput, 'name' | 'rel' | 'mode' | 'date' | 'age' | 'memo'>): FamilyData | string {
+  const name = input.name.trim()
+  if (!name) return '名前を入れてください'
+  const birth = resolveBirth(input)
+  if (typeof birth === 'string') return birth
+  const people = data.people.map((p) =>
+    p.id === id ? { ...p, name, rel: input.rel.trim() || '—', y: birth.y, m: birth.m, d: birth.d, approx: birth.approx, memo: input.memo?.trim() || undefined } : p,
+  )
+  return touch({ ...data, people })
+}
+
+export function removePerson(data: FamilyData, id: string): FamilyData {
+  return touch({
+    ...data,
+    people: data.people
+      .filter((p) => p.id !== id)
+      .map((p) => ({ ...p, parents: p.parents.filter((q) => q !== id), spouse: p.spouse === id ? null : p.spouse })),
+    houses: data.houses.map((h) => ({ ...h, members: h.members.filter((q) => q !== id) })),
+    events: data.events.filter((e) => !(e.kind === 'person' && e.target === id)),
+  })
+}
+
+export function saveEvent(data: FamilyData, ev: Omit<FamilyEvent, 'id'> & { id?: string }): FamilyData | string {
+  if (!ev.title.trim()) return 'できごとの名前を入れてください'
+  if (!parseDate(ev.date)) return '日付を入れてください'
+  const ok = ev.kind === 'family' ? data.houses.some((h) => h.id === ev.target) : data.people.some((p) => p.id === ev.target)
+  if (!ok) return ev.kind === 'family' ? '家族グループを選んでください' : '人を選んでください'
+  const item: FamilyEvent = { ...ev, id: ev.id ?? newId(), title: ev.title.trim() }
+  const events = ev.id ? data.events.map((e) => (e.id === ev.id ? item : e)) : [...data.events, item]
+  return touch({ ...data, events })
+}
+
+export function removeEvent(data: FamilyData, id: string): FamilyData {
+  return touch({ ...data, events: data.events.filter((e) => e.id !== id) })
+}
+
+export function saveHouse(data: FamilyData, h: Omit<House, 'id'> & { id?: string }): FamilyData | string {
+  if (!h.name.trim()) return 'グループ名を入れてください'
+  const item: House = { ...h, id: h.id ?? newId(), name: h.name.trim() }
+  const houses = h.id ? data.houses.map((x) => (x.id === h.id ? item : x)) : [...data.houses, item]
+  return touch({ ...data, houses })
+}
+
+export function removeHouse(data: FamilyData, id: string): FamilyData {
+  return touch({ ...data, houses: data.houses.filter((h) => h.id !== id), events: data.events.filter((e) => !(e.kind === 'family' && e.target === id)) })
+}
+
+export function touch(d: FamilyData): FamilyData {
+  return { ...d, updatedAt: new Date().toISOString() }
+}
+
+/** 読み込んだ JSON が家系図データとして正しいか確かめる */
+export function validate(x: unknown): FamilyData | null {
+  if (!x || typeof x !== 'object') return null
+  const d = x as FamilyData
+  if (d.version !== 1 || !Array.isArray(d.people) || !Array.isArray(d.houses) || !Array.isArray(d.events)) return null
+  if (!d.people.every((p) => typeof p.id === 'string' && typeof p.name === 'string' && typeof p.y === 'number' && Array.isArray(p.parents))) return null
+  return d
+}
+
+/** 試してみる用の架空の家族 */
+export function sampleData(): FamilyData {
+  const P = (id: string, name: string, rel: string, date: string, gen: number, parents: string[], spouse: string | null): Person => {
+    const [y, m, d] = date.split('-').map(Number)
+    return { id, name, rel, y, m, d, gen, parents, spouse }
+  }
+  return {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    people: [
+      P('ichiro', '山田 一郎', '祖父（父方）', '1948-04-12', 1, [], 'hanako'),
+      P('hanako', '山田 花子', '祖母（父方）', '1951-09-03', 1, [], 'ichiro'),
+      P('masao', '佐藤 正男', '祖父（母方）', '1950-02-20', 1, [], 'kazuko'),
+      P('kazuko', '佐藤 和子', '祖母（母方）', '1953-07-11', 1, [], 'masao'),
+      P('ken', '山田 健', '父', '1975-06-21', 2, ['ichiro', 'hanako'], 'yumi'),
+      P('yumi', '山田 由美', '母', '1977-12-30', 2, ['masao', 'kazuko'], 'ken'),
+      P('misaki', '鈴木 美咲', '叔母', '1979-01-08', 2, ['ichiro', 'hanako'], 'takashi'),
+      P('takashi', '鈴木 隆', '叔父', '1978-10-02', 2, [], 'misaki'),
+      P('haruto', '山田 陽翔', '本人', '2003-03-15', 3, ['ken', 'yumi'], null),
+      P('sakura', '山田 さくら', '妹', '2007-01-05', 3, ['ken', 'yumi'], null),
+      P('ren', '鈴木 蓮', 'いとこ', '2006-05-27', 3, ['misaki', 'takashi'], null),
+      P('aoi', '鈴木 葵', 'いとこ', '2010-08-19', 3, ['misaki', 'takashi'], null),
+    ],
+    houses: [
+      { id: 'yamada', name: '山田家', members: ['ichiro', 'hanako', 'ken', 'yumi', 'haruto', 'sakura'] },
+      { id: 'sato', name: '佐藤家', members: ['masao', 'kazuko', 'yumi'] },
+      { id: 'suzuki', name: '鈴木家', members: ['takashi', 'misaki', 'ren', 'aoi'] },
+    ],
+    events: [
+      { id: 'e1', title: '健と由美の結婚記念日', date: '2001-11-22', kind: 'family', target: 'yamada', yearly: true },
+      { id: 'e2', title: '小学校入学式', date: '2009-04-07', kind: 'person', target: 'haruto', yearly: false },
+      { id: 'e3', title: '家族旅行（沖縄）', date: '2019-08-10', kind: 'family', target: 'yamada', yearly: false },
+      { id: 'e4', title: '新居に引っ越し', date: '2015-03-28', kind: 'family', target: 'suzuki', yearly: false },
+      { id: 'e5', title: '高校卒業式', date: '2025-03-01', kind: 'person', target: 'sakura', yearly: false },
+    ],
+  }
+}
