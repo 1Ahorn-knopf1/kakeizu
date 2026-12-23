@@ -19,6 +19,10 @@ export function Settings(props: Props) {
   const [f, setF] = useState<GhConfig>(gh ?? { owner: '', repo: 'kakeizu-data', token: '', path: 'family.json', branch: 'main' })
   const [err, setErr] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const isPhone = typeof navigator !== 'undefined' && /iPhone|Android|Mobile/i.test(navigator.userAgent)
+  const tokenParams = new URLSearchParams({ name: isPhone ? 'kakeizu-phone' : 'kakeizu', description: '家系図アプリ（データ用リポジトリのみ）', expires_in: '90', contents: 'write' })
+  if (f.owner) tokenParams.set('target_name', f.owner)
+  const tokenUrl = `https://github.com/settings/personal-access-tokens/new?${tokenParams}`
   const set = (k: keyof GhConfig) => (e: { target: { value: string } }) => {
     setF({ ...f, [k]: e.target.value.trim() })
     setErr('')
@@ -62,10 +66,10 @@ export function Settings(props: Props) {
           <ol className="steps-list s">
             <li>GitHub で<b>非公開（Private）</b>のリポジトリを作る（例：kakeizu-data）</li>
             <li>
-              <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Fine-grained トークンの作成画面</a>
-              を開き、「Only select repositories」でそのリポジトリだけを選ぶ
+              <a href={tokenUrl} target="_blank" rel="noreferrer">トークンの作成画面</a>
+              を開く（名前・期限90日・Contents の読み書きは入力済み）。「Only select repositories」でデータ用リポジトリだけを選ぶ
             </li>
-            <li>「Repository permissions」の <b>Contents</b> を <b>Read and write</b> にして作成</li>
+            <li>「Contents」が <b>Read and write</b> になっているのを確かめて「Generate token」を押す</li>
             <li>表示されたトークンを下に貼り付ける（チャットなど他の場所には貼らない）</li>
           </ol>
           <div className="two">
