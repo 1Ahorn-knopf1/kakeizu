@@ -32,8 +32,9 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
           to: '',
           order: editing.order ? String(editing.order) : '',
           memo: editing.memo ?? '',
+          death: editing.death ? dateToParts(editing.death.y, editing.death.m, editing.death.d) : emptyParts(),
         }
-      : { name: '', rel: first ? '本人' : '', sex: '', birth: emptyParts(), approx: false, link: first ? 'none' : 'son', to: defaultTo ?? data.people[0]?.id ?? '', order: '', memo: '' },
+      : { name: '', rel: first ? '本人' : '', sex: '', birth: emptyParts(), approx: false, link: first ? 'none' : 'son', to: defaultTo ?? data.people[0]?.id ?? '', order: '', memo: '', death: emptyParts() },
   )
   const [rel, setRel] = useState<RelationInput>(() => ({
     father: editing ? editing.parents.find((q) => data.people.find((p) => p.id === q)?.sex !== 'f') ?? '' : '',
@@ -43,6 +44,7 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
   const [eto, setEto] = useState<number | null>(null)
   const [helper, setHelper] = useState<'' | 'eto' | 'age'>('')
   const [age, setAge] = useState('')
+  const [showExtra, setShowExtra] = useState(() => !!editing?.death)
   const [err, setErr] = useState('')
   const up = (patch: Partial<PersonInput>) => {
     setF({ ...f, ...patch })
@@ -97,6 +99,8 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
     if (res) setErr(res)
   }
   const others = data.people.filter((p) => p.id !== editing?.id)
+  const kids = editing ? data.people.filter((p) => p.parents.includes(editing.id)) : []
+  const sibs = editing && editing.parents.length ? data.people.filter((p) => p.id !== editing.id && p.parents.some((q) => editing.parents.includes(q))) : []
   const title = editing ? `${editing.name}を編集` : first ? '最初の1人を追加' : '人を追加'
 
   return (
@@ -157,39 +161,34 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
 
         {editing && (
           <fieldset className="relbox">
-            <legend className="lb">つながり（直すときはここを変えます）</legend>
-            <div className="two">
-              <div>
-                <label className="lb" htmlFor="rF">父親</label>
-                <select id="rF" className="fld" value={rel.father} onChange={(e) => { setRel({ ...rel, father: e.target.value }); setErr('') }}>
-                  <option value="">（なし）</option>
-                  {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="lb" htmlFor="rM">母親</label>
-                <select id="rM" className="fld" value={rel.mother} onChange={(e) => { setRel({ ...rel, mother: e.target.value }); setErr('') }}>
-                  <option value="">（なし）</option>
-                  {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </div>
+            <legend className="lb">つながり（1行ずつ。直すときは右の欄を変えます）</legend>
+            <div className="relrows">
+              <label htmlFor="rF">父親</label>
+              <select id="rF" className="fld" value={rel.father} onChange={(e) => { setRel({ ...rel, father: e.target.value }); setErr('') }}>
+                <option value="">（いない・わからない）</option>
+                {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <label htmlFor="rM">母親</label>
+              <select id="rM" className="fld" value={rel.mother} onChange={(e) => { setRel({ ...rel, mother: e.target.value }); setErr('') }}>
+                <option value="">（いない・わからない）</option>
+                {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <label htmlFor="rS">配偶者</label>
+              <select id="rS" className="fld" value={rel.spouse} onChange={(e) => { setRel({ ...rel, spouse: e.target.value }); setErr('') }}>
+                <option value="">（いない）</option>
+                {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <label htmlFor="rO">きょうだいの順番</label>
+              <select id="rO" className="fld" value={f.order} onChange={(e) => up({ order: e.target.value })}>
+                <option value="">（指定しない）</option>
+                {ORDER_OPTIONS.map((n) => <option key={n} value={n}>{orderLabel(f.sex || undefined, n)}</option>)}
+              </select>
+              <span className="rl">子ども</span>
+              <span className="rv">{kids.length ? kids.map((k) => `${k.name}${k.order ? `（${orderLabel(k.sex, k.order)}）` : ''}`).join('\n') : 'いない'}</span>
+              <span className="rl">きょうだい</span>
+              <span className="rv">{sibs.length ? sibs.map((k) => `${k.name}${k.order ? `（${orderLabel(k.sex, k.order)}）` : ''}`).join('\n') : 'いない'}</span>
             </div>
-            <div className="two" style={{ marginTop: 8 }}>
-              <div>
-                <label className="lb" htmlFor="rS">配偶者</label>
-                <select id="rS" className="fld" value={rel.spouse} onChange={(e) => { setRel({ ...rel, spouse: e.target.value }); setErr('') }}>
-                  <option value="">（なし）</option>
-                  {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="lb" htmlFor="rO">きょうだいの順番</label>
-                <select id="rO" className="fld" value={f.order} onChange={(e) => up({ order: e.target.value })}>
-                  <option value="">（指定しない）</option>
-                  {ORDER_OPTIONS.map((n) => <option key={n} value={n}>{orderLabel(f.sex || undefined, n)}</option>)}
-                </select>
-              </div>
-            </div>
+            <p className="s muted" style={{ marginTop: 6 }}>子どもは、その子の「編集」で父親・母親を選ぶとつながります</p>
           </fieldset>
         )}
 
@@ -256,6 +255,17 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
           <input id="pRel" className="fld" placeholder="例：父、いとこ、曾祖父" value={f.rel} onChange={(e) => up({ rel: e.target.value })} autoComplete="off" />
           {first && <p className="s muted" style={{ marginTop: 4 }}>「本人」にした人を基準に「1世代上」などと表示します</p>}
         </div>
+        <div>
+          <button type="button" className="btn btn-sm" aria-expanded={showExtra} onClick={() => setShowExtra(!showExtra)}>
+            {showExtra ? '補足を閉じる' : '＋ 補足（命日など）'}
+          </button>
+        </div>
+        {showExtra && (
+          <div className="helper">
+            <DateFields id="pDeath" label="命日（ご逝去の日）" value={f.death ?? emptyParts()} onChange={(death) => up({ death })} />
+            <p className="s muted" style={{ marginTop: 6 }}>入れると、家系図に「ご逝去」と小さく添えます。命日のあとの年も、存命なら何歳かを表示します。</p>
+          </div>
+        )}
         <div>
           <label className="lb" htmlFor="pMemo">メモ（任意）</label>
           <textarea id="pMemo" className="fld" value={f.memo} onChange={(e) => up({ memo: e.target.value })} />

@@ -81,7 +81,41 @@ export function ageInYear(p: Pick<Person, 'y' | 'approx'>, year: number): string
 export function ageLabelOn(p: Pick<Person, 'y' | 'm' | 'd' | 'approx'>, on: YMD): string {
   if (p.y === undefined) return '年齢不明'
   const a = ageOn(p, on)
-  return a === null ? '誕生前' : (p.approx ? '約' : '') + a + '歳'
+  if (a === null) return '誕生前'
+  // 0歳は月齢も出す
+  if (a === 0 && !p.approx && p.m && p.d) {
+    const mo = (on.y - p.y) * 12 + (on.m - p.m) - (on.d < p.d ? 1 : 0)
+    return `0歳${mo}か月`
+  }
+  return (p.approx ? '約' : '') + a + '歳'
+}
+
+/** 命日のあとかどうか（その年・その日で） */
+export function afterDeath(p: Pick<Person, 'death'>, on: YMD | number): boolean {
+  const dt = p.death
+  if (!dt || dt.y === undefined) return false
+  if (typeof on === 'number') return on > dt.y
+  if (on.y !== dt.y) return on.y > dt.y
+  if (!dt.m || !dt.d) return false
+  return on.m > dt.m || (on.m === dt.m && on.d > dt.d)
+}
+
+/** 表示する年での年齢。今年なら今日の時点（0歳は月齢つき） */
+export function ageForView(p: Person, year: number): string {
+  const t = today()
+  return year === t.y ? ageLabelOn(p, t) : ageInYear(p, year)
+}
+
+export function deathText(p: Pick<Person, 'death' | 'y' | 'm' | 'd' | 'approx'>): string {
+  const dt = p.death
+  if (!dt || (dt.y === undefined && !dt.m)) return ''
+  const date = dt.y === undefined ? `${dt.m}月${dt.d}日（年は不明）` : dt.m ? `${dt.y}年${dt.m}月${dt.d}日（${eraAt(dt.y, dt.m, dt.d!)}${dt.m}月${dt.d}日）` : `${dt.y}年（${yearEra(dt.y)}）`
+  let age = ''
+  if (dt.y !== undefined && p.y !== undefined) {
+    const a = dt.m && dt.d ? ageOn(p, { y: dt.y, m: dt.m, d: dt.d }) : dt.y - p.y
+    if (a !== null) age = `・${p.approx || !dt.m || !p.m ? '約' : ''}${a}歳`
+  }
+  return date + age
 }
 
 export function birthEra(p: Pick<Person, 'y' | 'm' | 'd' | 'approx'>): string {

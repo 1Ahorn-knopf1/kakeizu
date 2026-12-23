@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ageOn, eraAt, etoFull, nextOccurrence, yearEra } from './dates'
 import { addPerson, removePerson, sampleData, saveEvent, updatePerson, validate } from './family'
 import type { Link, PersonInput } from './family'
-import { emptyParts, partsToDate, yearsForEto } from './dates'
+import { afterDeath, ageInYear, ageLabelOn, deathText, emptyParts, partsToDate, yearsForEto } from './dates'
+import type { Person } from './types'
 import { __test } from './github'
 import { CARD_W, layoutTree } from './layout'
 import type { FamilyData } from './types'
@@ -194,6 +195,25 @@ describe('並び順', () => {
     expect(d.people.find((p) => p.id === r.id)!.order).toBe(1)
     expect(d.people.find((p) => p.id === r.id)!.rel).toBe('一郎の長女')
     expect(d.people.find((p) => p.id === 'misaki')!.order).toBe(2)
+  })
+})
+
+describe('命日と月齢', () => {
+  it('0歳は月齢を出す', () => {
+    expect(ageLabelOn({ y: 2026, m: 5, d: 10 } as Person, { y: 2026, m: 12, d: 24 })).toBe('0歳7か月')
+    expect(ageLabelOn({ y: 2026, m: 5, d: 30 } as Person, { y: 2026, m: 12, d: 24 })).toBe('0歳6か月')
+    expect(ageLabelOn({ y: 2025, m: 5, d: 30 } as Person, { y: 2026, m: 12, d: 24 })).toBe('1歳')
+  })
+  it('命日を登録でき、そのあとも存命なら何歳かがわかる', () => {
+    const b = emptyParts()
+    const r = addPerson(sampleData(), inp({ name: '山田 梅', date: '1926-03-01', link: 'mother', to: 'ichiro', death: { ...b, era: '平成', y: '20', m: '5', d: '1' } }))
+    if (typeof r === 'string') throw new Error(r)
+    const p = r.data.people.find((x) => x.id === r.id)!
+    expect(p.death).toEqual({ y: 2008, m: 5, d: 1 })
+    expect(deathText(p)).toContain('82歳')
+    expect(afterDeath(p, 2026)).toBe(true)
+    expect(ageInYear(p, 2026)).toBe('100歳')
+    expect(typeof addPerson(sampleData(), inp({ name: 'X', date: '2000-01-01', death: { ...b, y: '1990', m: '', d: '' } }))).toBe('string')
   })
 })
 

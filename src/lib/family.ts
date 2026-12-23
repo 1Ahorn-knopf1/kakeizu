@@ -19,6 +19,8 @@ export type PersonInput = {
   birth: DateParts
   /** 年を「今の年齢」から決めたとき（誕生日によって1年ずれるので推定あつかい） */
   approx: boolean
+  /** 命日（空なら未入力） */
+  death?: DateParts
   link: Link
   to: string
   /** 長男・次女などの順番（子として追加するとき、または編集時） */
@@ -59,6 +61,19 @@ export function resolveBirth(input: Pick<PersonInput, 'birth' | 'approx'>): { y?
   if (r === null) return {}
   if (typeof r === 'string') return r
   return { ...r, approx: r.y !== undefined && input.approx ? true : undefined }
+}
+
+/** 命日の欄を読み取る。空なら undefined、まちがいはエラー文 */
+export function resolveDeath(input: Pick<PersonInput, 'death'>, birth: { y?: number; m?: number; d?: number }): Person['death'] | string {
+  if (!input.death) return undefined
+  const r = partsToDate(input.death)
+  if (r === null) return undefined
+  if (typeof r === 'string') return `命日：${r}`
+  if (r.y !== undefined && birth.y !== undefined) {
+    const before = r.y < birth.y || (r.y === birth.y && r.m && birth.m && (r.m < birth.m || (r.m === birth.m && (r.d ?? 0) < (birth.d ?? 0))))
+    if (before) return '命日が生年月日より前になっています'
+  }
+  return r
 }
 
 /** つながり（親・配偶者）から世代をそろえ直す */
@@ -132,7 +147,9 @@ export function addPerson(data: FamilyData, input: PersonInput): { data: FamilyD
   const link = input.link
   const sex: Person['sex'] = link === 'father' || link === 'son' || link === 'husband' ? 'm' : link === 'mother' || link === 'daughter' || link === 'wife' ? 'f' : input.sex || undefined
   const order = parseInt(normNum(input.order), 10) || undefined
-  const np: Person = { id, name, rel: '', ...birth, sex, gen: topGen, parents: [], spouse: null, memo: input.memo?.trim() || undefined }
+  const death = resolveDeath(input, birth)
+  if (typeof death === 'string') return death
+  const np: Person = { id, name, rel: '', ...birth, death, sex, gen: topGen, parents: [], spouse: null, memo: input.memo?.trim() || undefined }
   const tg = people.find((p) => p.id === input.to)
   if (link !== 'none' && people.length && !tg) return 'つながる人を選んでください'
   let auto = ''
@@ -214,6 +231,8 @@ export function updatePerson(data: FamilyData, id: string, input: PersonInput, r
   const people = data.people.map((p) => ({ ...p, parents: p.parents.slice() }))
   const me = people.find((p) => p.id === id)
   if (!me) return 'この人が見つかりません'
+  const death = resolveDeath(input, birth)
+  if (typeof death === 'string') return death
   const desc = descendants(people, id)
   for (const q of [rel.father, rel.mother]) if (q && desc.has(q)) return '自分や自分の子孫を親にはできません'
   if (rel.father && rel.father === rel.mother) return '父親と母親に同じ人は選べません'
@@ -237,6 +256,7 @@ export function updatePerson(data: FamilyData, id: string, input: PersonInput, r
   me.sex = input.sex || undefined
   me.order = parseInt(normNum(input.order), 10) || undefined
   me.memo = input.memo?.trim() || undefined
+  me.death = death
   return touch({ ...data, people: recomputeGens(people) })
 }
 

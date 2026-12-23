@@ -18,6 +18,8 @@ export type Person = {
   parents: string[]
   spouse: string | null
   memo?: string
+  /** 命日（ご逝去の日）。わかる部分だけ */
+  death?: { y?: number; m?: number; d?: number }
 }
 
 export type House = {

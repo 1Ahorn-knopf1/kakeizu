@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ageInYear, ageLabelOn, birthEra, dateToParts, emptyParts, eraAt, etoFull, fmt, parseDate, partsToDate, toISO, today } from '../lib/dates'
+import { afterDeath, ageForView, ageLabelOn, birthEra, deathText, dateToParts, emptyParts, eraAt, etoFull, fmt, parseDate, partsToDate, toISO, today } from '../lib/dates'
 import { orderLabel } from '../lib/family'
 import { DateFields } from './DateFields'
 import type { FamilyData, FamilyEvent, House, Person } from '../lib/types'
@@ -38,12 +38,18 @@ export function DetailPanel(props: {
               ? `${p.y}年ごろ（${birthEra(p)}・年齢から推定）`
               : `${p.y}年${p.m ? `${p.m}月${p.d}日` : '（月日不明）'}（${birthEra(p)}）`}
         </dd>
+        {deathText(p) && (
+          <>
+            <dt>命日</dt>
+            <dd>{deathText(p)}</dd>
+          </>
+        )}
         <dt>今の年齢</dt>
-        <dd>{ageLabelOn(p, today())}</dd>
+        <dd>{afterDeath(p, today()) ? `存命なら${ageLabelOn(p, today())}` : ageLabelOn(p, today())}</dd>
         <dt>十二支</dt>
         <dd>{p.y === undefined ? '不明' : etoFull(p.y) + (p.approx ? '・推定' : '')}</dd>
         <dt>{year}年</dt>
-        <dd className="b" style={{ color: 'var(--accent)' }}>{ageInYear(p, year)}</dd>
+        <dd className="b" style={{ color: 'var(--accent)' }}>{afterDeath(p, year === today().y ? today() : year) ? '存命なら' : ''}{ageForView(p, year)}</dd>
         {parents.length > 0 && (
           <>
             <dt>親</dt>

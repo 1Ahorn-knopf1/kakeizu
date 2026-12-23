@@ -33,7 +33,8 @@ export function upcoming(data: FamilyData, limit = 6): Upcoming[] {
   data.people.forEach((p) => {
     if (!p.m || !p.d) return
     const n = nextOccurrence(p.m, p.d, t)
-    const turn = p.y === undefined ? '誕生日' : `${p.approx ? '約' : ''}${n.date.y - p.y}歳に`
+    const passed = !!p.death && (p.death.y !== undefined || !!p.death.m)
+    const turn = p.y === undefined ? '誕生日' : `${passed ? '存命なら' : ''}${p.approx ? '約' : ''}${n.date.y - p.y}歳に`
     list.push({ key: 'b' + p.id, days: n.days, label: p.name, sub: `${p.m}/${p.d}・${turn}`, kind: 'bd' })
   })
   data.events.forEach((e) => {

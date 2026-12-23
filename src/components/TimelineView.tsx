@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ageInYear, birthKey, eraAt, fmt, parseDate } from '../lib/dates'
+import { afterDeath, ageInYear, birthKey, eraAt, fmt, parseDate } from '../lib/dates'
 import type { FamilyData, Person } from '../lib/types'
 import { eventPeople } from '../lib/views'
 
@@ -67,7 +67,15 @@ export function TimelineView({ data, year, onSelect }: Props) {
               const r = 44 + i * 44
               return (
                 <div key={p.id}>
-                  {p.y !== undefined && <div style={{ position: 'absolute', left: X(p.y), width: X(2060) - X(p.y), top: r + 17, height: 10, borderRadius: 5, background: col(p.gen) }} />}
+                  {p.y !== undefined && (() => {
+                    const end = p.death?.y !== undefined ? Math.max(p.y, p.death.y + ((p.death.m ?? 12) - 1) / 12) : 2060
+                    return (
+                      <>
+                        <div style={{ position: 'absolute', left: X(p.y), width: Math.max(4, X(end) - X(p.y)), top: r + 17, height: 10, borderRadius: 5, background: col(p.gen) }} />
+                        {end < 2060 && <div title="ご逝去のあと" style={{ position: 'absolute', left: X(end), width: X(2060) - X(end), top: r + 20, height: 4, borderRadius: 2, background: '#d5d8e0' }} />}
+                      </>
+                    )
+                  })()}
                   {marks(p).map(({ e, d }) => (
                     <button
                       key={e.id}
@@ -80,7 +88,7 @@ export function TimelineView({ data, year, onSelect }: Props) {
                   ))}
                   {p.y !== undefined && year >= p.y && (
                     <span className="chip" style={{ left: Math.min(X(cy) + 6, TRACK - 60), top: r + 10 }}>
-                      {ageInYear(p, year)}
+                      {afterDeath(p, year) ? '存命なら' : ''}{ageInYear(p, year)}
                     </span>
                   )}
                 </div>

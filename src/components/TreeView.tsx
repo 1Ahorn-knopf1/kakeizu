@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ageInYear, birthEra, etoChar } from '../lib/dates'
+import { afterDeath, ageForView, birthEra, etoChar, today } from '../lib/dates'
 import { CARD_H, CARD_W, STEP_Y, layoutTree } from '../lib/layout'
 import type { Person } from '../lib/types'
 
@@ -92,7 +92,7 @@ export function TreeView({ people, year, selected, onSelect }: Props) {
     <section className="card" aria-label="家系図">
       <div className="head">
         <h2>家系図</h2>
-        <span className="s muted">{people.length}人・年齢は{year}年の誕生日を迎えた後の満年齢</span>
+        <span className="s muted">{people.length}人・年齢は{year === today().y ? '今日の時点' : `${year}年の誕生日を迎えた後`}の満年齢</span>
         <div className="grow" />
         <div className="zoombar" role="group" aria-label="表示の大きさ">
           <button className="btn" onClick={() => setZoom(zoom / 1.25)} aria-label="縮小">－</button>
@@ -117,19 +117,20 @@ export function TreeView({ people, year, selected, onSelect }: Props) {
             {people.map((p) => {
               const q = L.pos[p.id]
               const born = p.y === undefined || year >= p.y
+              const passed = afterDeath(p, year === today().y ? today() : year)
               return (
                 <button
                   key={p.id}
-                  className={'tree-card' + (selected === p.id ? ' sel' : '') + (born ? '' : ' unborn')}
+                  className={'tree-card' + (selected === p.id ? ' sel' : '') + (born ? '' : ' unborn') + (passed ? ' passed' : '')}
                   style={{ left: q.x, top: q.y, width: CARD_W, height: CARD_H }}
                   onClick={() => onSelect(p.id)}
                   aria-pressed={selected === p.id}
                 >
                   <span className="r1">
                     <span>{p.name}</span>
-                    <span>{ageInYear(p, year)}</span>
+                    <span>{passed ? <span className="late">存命なら</span> : null}{ageForView(p, year)}</span>
                   </span>
-                  <span className="s">{p.rel}</span>
+                  <span className="s">{p.rel}{p.death && (p.death.y === undefined || year >= p.death.y) ? `・${p.death.y ?? ''}${p.death.y ? '年' : ''}ご逝去` : ''}</span>
                   <span className="s">
                     {p.y === undefined ? (p.m ? `誕生日 ${p.m}/${p.d}・生年不明` : '生年月日 不明') : `${etoChar(p.y)}年${p.approx ? '？' : ''}・${birthEra(p)}生`}
                   </span>
