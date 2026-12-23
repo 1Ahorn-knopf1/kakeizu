@@ -19,7 +19,7 @@ export function agesAt(data: FamilyData, e: FamilyEvent): string {
   if (!d) return ''
   return (
     eventPeople(data, e)
-      .filter((p) => p.y <= d.y)
+      .filter((p) => p.y === undefined || p.y <= d.y)
       .map((p) => `${shortName(p)} ${ageLabelOn(p, d)}`)
       .join('、') || '—'
   )
@@ -31,9 +31,10 @@ export function upcoming(data: FamilyData, limit = 6): Upcoming[] {
   const t = today()
   const list: Upcoming[] = []
   data.people.forEach((p) => {
-    if (p.approx || !p.m || !p.d) return
+    if (!p.m || !p.d) return
     const n = nextOccurrence(p.m, p.d, t)
-    list.push({ key: 'b' + p.id, days: n.days, label: p.name, sub: `${p.m}/${p.d}・${n.date.y - p.y}歳に`, kind: 'bd' })
+    const turn = p.y === undefined ? '誕生日' : `${p.approx ? '約' : ''}${n.date.y - p.y}歳に`
+    list.push({ key: 'b' + p.id, days: n.days, label: p.name, sub: `${p.m}/${p.d}・${turn}`, kind: 'bd' })
   })
   data.events.forEach((e) => {
     const d = parseDate(e.date)

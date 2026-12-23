@@ -31,11 +31,17 @@ export function DetailPanel(props: {
       </div>
       <dl className="info">
         <dt>生年月日</dt>
-        <dd>{p.approx ? `${p.y}年ごろ（${birthEra(p)}・年齢から推定）` : `${p.y}年${p.m}月${p.d}日（${birthEra(p)}）`}</dd>
+        <dd>
+          {p.y === undefined
+            ? p.m ? `${p.m}月${p.d}日（生まれ年は不明）` : '不明'
+            : p.approx
+              ? `${p.y}年ごろ（${birthEra(p)}・年齢から推定）`
+              : `${p.y}年${p.m ? `${p.m}月${p.d}日` : '（月日不明）'}（${birthEra(p)}）`}
+        </dd>
         <dt>今の年齢</dt>
         <dd>{ageLabelOn(p, today())}</dd>
         <dt>十二支</dt>
-        <dd>{etoFull(p.y)}{p.approx ? '・推定' : ''}</dd>
+        <dd>{p.y === undefined ? '不明' : etoFull(p.y) + (p.approx ? '・推定' : '')}</dd>
         <dt>{year}年</dt>
         <dd className="b" style={{ color: 'var(--accent)' }}>{ageInYear(p, year)}</dd>
         {parents.length > 0 && (
@@ -109,8 +115,8 @@ export function EventForm(props: {
       : { title: '', parts: emptyParts(), kind: 'person' as FamilyEvent['kind'], yearly: false, person: props.defaultPerson ?? data.people[0]?.id ?? '', house: data.houses[0]?.id ?? '', target: '' }
   })
   const [err, setErr] = useState('')
-  const pr = partsToDate(f.parts, { needDay: true })
-  const d = pr && typeof pr !== 'string' && pr.m ? { y: pr.y, m: pr.m, d: pr.d! } : null
+  const pr = partsToDate(f.parts, { needDay: true, needYear: true })
+  const d = pr && typeof pr !== 'string' && pr.m && pr.y !== undefined ? { y: pr.y, m: pr.m, d: pr.d! } : null
   const who: Person[] =
     f.kind === 'family'
       ? ((data.houses.find((h) => h.id === f.house)?.members ?? []).map((id) => data.people.find((p) => p.id === id)).filter(Boolean) as Person[])

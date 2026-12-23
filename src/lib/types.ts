@@ -3,8 +3,8 @@ export type Person = {
   name: string
   /** 続柄（呼び方）。例：父、いとこ */
   rel: string
-  /** 生まれ年。年齢だけで登録した場合は推定値 */
-  y: number
+  /** 生まれ年。年齢だけで登録した場合は推定値。わからなければ空 */
+  y?: number
   m?: number
   d?: number
   /** 年齢から推定した生まれ年（誕生日は不明） */

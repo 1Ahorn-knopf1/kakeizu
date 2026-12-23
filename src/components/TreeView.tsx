@@ -116,7 +116,7 @@ export function TreeView({ people, year, selected, onSelect }: Props) {
             ))}
             {people.map((p) => {
               const q = L.pos[p.id]
-              const born = year >= p.y
+              const born = p.y === undefined || year >= p.y
               return (
                 <button
                   key={p.id}
@@ -131,7 +131,7 @@ export function TreeView({ people, year, selected, onSelect }: Props) {
                   </span>
                   <span className="s">{p.rel}</span>
                   <span className="s">
-                    {etoChar(p.y)}年{p.approx ? '？' : ''}・{birthEra(p)}生
+                    {p.y === undefined ? (p.m ? `誕生日 ${p.m}/${p.d}・生年不明` : '生年月日 不明') : `${etoChar(p.y)}年${p.approx ? '？' : ''}・${birthEra(p)}生`}
                   </span>
                 </button>
               )

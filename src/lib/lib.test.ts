@@ -46,7 +46,9 @@ const inp = (o: Partial<PersonInput> & { date?: string }): PersonInput => {
     const [y, m, d] = o.date.split('-')
     Object.assign(b, { y, m: String(+m), d: String(+d) })
   }
-  return { name: 'A', rel: '', sex: '', mode: 'birth', birth: b, age: '', etoYear: '', link: 'none', to: '', order: '', ...o }
+  const { date: _d, ...rest } = o
+  void _d
+  return { name: 'A', rel: '', sex: '', birth: b, approx: false, link: 'none', to: '', order: '', ...rest }
 }
 
 describe('和暦・干支での入力', () => {
@@ -67,7 +69,7 @@ describe('和暦・干支での入力', () => {
     expect(ys.every((y) => (y - 4) % 12 === 2)).toBe(true)
   })
   it('干支で選んだ年で登録できる', () => {
-    const r = addPerson(sampleData(), inp({ name: '山田 梅', mode: 'eto', etoYear: '1926', link: 'mother', to: 'ichiro' }))
+    const r = addPerson(sampleData(), inp({ name: '山田 梅', birth: { era: '西暦', y: '1926', m: '', d: '' }, link: 'mother', to: 'ichiro' }))
     if (typeof r === 'string') throw new Error(r)
     const p = r.data.people.find((x) => x.id === r.id)!
     expect(p.y).toBe(1926)
@@ -79,7 +81,7 @@ describe('和暦・干支での入力', () => {
 describe('人の追加', () => {
   it('年齢だけでも登録でき、推定になる', () => {
     const d = sampleData()
-    const r = addPerson(d, inp({ name: '田中 翔', rel: '妹の夫', mode: 'age', age: '20', link: 'husband', to: 'sakura' }))
+    const r = addPerson(d, inp({ name: '田中 翔', rel: '妹の夫', birth: { era: '西暦', y: '2006', m: '', d: '' }, approx: true, link: 'husband', to: 'sakura' }))
     if (typeof r === 'string') throw new Error(r)
     const p = r.data.people.find((x) => x.id === r.id)!
     expect(p.approx).toBe(true)
@@ -116,7 +118,7 @@ describe('人の追加', () => {
   })
   it('まちがいはエラー文を返す', () => {
     expect(addPerson(sampleData(), inp({ name: '', date: '2000-01-01' }))).toBe('名前を入れてください')
-    expect(typeof addPerson(sampleData(), inp({}))).toBe('string')
+    expect(typeof addPerson(sampleData(), inp({}))).toBe('object')
     expect(typeof addPerson(sampleData(), inp({ date: '2000-01-01', link: 'wife', to: 'ken' }))).toBe('string')
   })
   it('削除するとつながりとできごとも外れる', () => {
@@ -159,6 +161,41 @@ function checkLayout(d: FamilyData) {
     if (p.spouse) expect(Math.abs(L.pos[p.id].x - L.pos[p.spouse].x)).toBe(208)
   })
 }
+
+describe('年がわからない人', () => {
+  it('生年月日なしでも、誕生日の月日だけでも登録できる', () => {
+    const r = addPerson(sampleData(), inp({ name: '山田 不明', link: 'son', to: 'ken' }))
+    if (typeof r === 'string') throw new Error(r)
+    expect(r.data.people.find((x) => x.id === r.id)!.y).toBeUndefined()
+    const r2 = addPerson(r.data, inp({ name: '山田 月日', birth: { era: '西暦', y: '', m: '3', d: '3' }, link: 'daughter', to: 'ken' }))
+    if (typeof r2 === 'string') throw new Error(r2)
+    const p = r2.data.people.find((x) => x.id === r2.id)!
+    expect([p.y, p.m, p.d]).toEqual([undefined, 3, 3])
+    checkLayout(r2.data)
+  })
+})
+
+describe('並び順', () => {
+  it('きょうだいは年上が左、夫婦は夫が左', () => {
+    let d = sampleData()
+    // 長女（年上）をあとから登録しても左に来る
+    const r = addPerson(d, inp({ name: '山田 姉', date: '1970-01-01', link: 'daughter', to: 'ichiro' }))
+    if (typeof r === 'string') throw new Error(r)
+    d = r.data
+    const L = layoutTree(d.people)
+    const x = (id: string) => L.pos[id].x
+    expect(x(r.id)).toBeLessThan(x('ken'))
+    expect(x('ken')).toBeLessThan(x('misaki'))
+    expect(x('ken')).toBeLessThan(x('yumi'))
+    expect(x('takashi')).toBeLessThan(x('misaki'))
+    expect(x('ichiro')).toBeLessThan(x('hanako'))
+    expect(x('haruto')).toBeLessThan(x('sakura'))
+    // 年上の娘をあとから足すと長女になり、美咲は次女に繰り下がる
+    expect(d.people.find((p) => p.id === r.id)!.order).toBe(1)
+    expect(d.people.find((p) => p.id === r.id)!.rel).toBe('一郎の長女')
+    expect(d.people.find((p) => p.id === 'misaki')!.order).toBe(2)
+  })
+})
 
 describe('家系図の配置', () => {
   it('サンプル（いとこ・母方の祖父母を含む）が重ならない', () => checkLayout(sampleData()))

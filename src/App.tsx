@@ -211,7 +211,7 @@ export default function App() {
 
   const person = data.people.find((p) => p.id === sel) ?? null
   const era = yearEra(year)
-  const minYear = Math.min(1940, ...data.people.map((p) => Math.floor((p.y - 5) / 10) * 10))
+  const minYear = Math.min(1940, ...data.people.filter((p) => p.y !== undefined).map((p) => Math.floor((p.y! - 5) / 10) * 10))
   const setY = (y: number) => setYear(Math.max(minYear, Math.min(2060, y)))
 
   const onSavePerson = (input: PersonInput, rel: RelationInput): string | null => {

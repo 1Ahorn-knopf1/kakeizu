@@ -1,5 +1,16 @@
-import { ERA_NAMES } from '../lib/dates'
+import { ERA_NAMES, etoChar, normNum, partsToDate, yearEra } from '../lib/dates'
 import type { DateParts, EraName } from '../lib/dates'
+
+const OFFSET: Record<EraName, number> = { 西暦: 0, 令和: 2018, 平成: 1988, 昭和: 1925, 大正: 1911, 明治: 1867 }
+
+/** 暦を切りかえたとき、同じ年をその暦の数字に直す（西暦と結びつける） */
+function switchEra(v: DateParts, era: EraName): DateParts {
+  const n = parseInt(normNum(v.y), 10)
+  if (!n) return { ...v, era }
+  const western = n + OFFSET[v.era]
+  const local = western - OFFSET[era]
+  return { ...v, era, y: era === '西暦' || (local >= 1 && local <= 99) ? String(local) : v.y }
+}
 
 /**
  * 年月日の入力欄。カレンダーは出さず、キーボードか音声で入れる。
@@ -15,7 +26,7 @@ export function DateFields({ id, value, onChange, label, optionalDay = true }: {
       </legend>
       <div className="date-row">
         <label className="sr" htmlFor={id + '-era'}>暦</label>
-        <select id={id + '-era'} className="fld era" value={value.era} onChange={(e) => onChange({ ...value, era: e.target.value as EraName })}>
+        <select id={id + '-era'} className="fld era" value={value.era} onChange={(e) => onChange(switchEra(value, e.target.value as EraName))}>
           {ERA_NAMES.map((e) => <option key={e} value={e}>{e}</option>)}
         </select>
         <span className="unit-wrap">
@@ -34,6 +45,15 @@ export function DateFields({ id, value, onChange, label, optionalDay = true }: {
           <span>日</span>
         </span>
       </div>
+      {(() => {
+        const r = partsToDate(value)
+        if (!r || typeof r === 'string' || r.y === undefined) return null
+        return (
+          <p className="s" style={{ marginTop: 6, color: 'var(--accent)' }}>
+            ＝ 西暦{r.y}年・{yearEra(r.y)}・{etoChar(r.y)}年
+          </p>
+        )
+      })()}
     </fieldset>
   )
 }

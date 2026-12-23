@@ -1,4 +1,4 @@
-import { normNum, parseDate, partsToDate, today } from './dates'
+import { birthKey, normNum, parseDate, partsToDate } from './dates'
 import type { DateParts } from './dates'
 import type { FamilyData, FamilyEvent, House, Person } from './types'
 
@@ -15,12 +15,10 @@ export type PersonInput = {
   name: string
   rel: string
   sex: '' | 'm' | 'f'
-  /** 生年月日（西暦・和暦）／今の年齢／干支 */
-  mode: 'birth' | 'age' | 'eto'
+  /** 生年月日（年は西暦・和暦・干支・今の年齢のどれから入れても西暦になる） */
   birth: DateParts
-  age: string
-  /** 干支で選んだ生まれ年 */
-  etoYear: string
+  /** 年を「今の年齢」から決めたとき（誕生日によって1年ずれるので推定あつかい） */
+  approx: boolean
   link: Link
   to: string
   /** 長男・次女などの順番（子として追加するとき、または編集時） */
@@ -52,20 +50,15 @@ export function orderLabel(sex: Person['sex'], order?: number): string {
 }
 
 /** 生年月日か今の年齢か干支から、生まれ年などを決める */
-export function resolveBirth(input: Pick<PersonInput, 'mode' | 'birth' | 'age' | 'etoYear'>): { y: number; m?: number; d?: number; approx?: boolean } | string {
-  if (input.mode === 'birth') {
-    const r = partsToDate(input.birth)
-    if (r === null) return '生まれた年を入れてください（月日は空でもかまいません）'
-    return r
-  }
-  if (input.mode === 'eto') {
-    const y = parseInt(input.etoYear, 10)
-    if (!y) return '干支を選んで、候補から生まれ年を選んでください'
-    return { y }
-  }
-  const a = parseInt(normNum(input.age), 10)
-  if (isNaN(a) || a < 0 || a > 130) return '年齢は0〜130で入れてください'
-  return { y: today().y - a, approx: true }
+/**
+ * 生年月日の欄から、生まれ年・月日を決める。何も入っていなくてもよい（不明として登録）。
+ * 年は、西暦・和暦で入れても、干支や今の年齢から選んでも、ここで西暦になる。
+ */
+export function resolveBirth(input: Pick<PersonInput, 'birth' | 'approx'>): { y?: number; m?: number; d?: number; approx?: boolean } | string {
+  const r = partsToDate(input.birth)
+  if (r === null) return {}
+  if (typeof r === 'string') return r
+  return { ...r, approx: r.y !== undefined && input.approx ? true : undefined }
 }
 
 /** つながり（親・配偶者）から世代をそろえ直す */
@@ -148,7 +141,7 @@ export function addPerson(data: FamilyData, input: PersonInput): { data: FamilyD
     np.parents = [tg.id]
     if (tg.spouse && people.some((p) => p.id === tg.spouse)) np.parents.push(tg.spouse)
     np.order = order
-    auto = `${short(tg)}の${orderLabel(sex, order)}`
+    auto = order ? `${short(tg)}の${orderLabel(sex, order)}` : ''
   }
   if (tg && (link === 'husband' || link === 'wife')) {
     if (tg.spouse) return `${tg.name}にはすでに配偶者がいます`
@@ -179,14 +172,38 @@ export function addPerson(data: FamilyData, input: PersonInput): { data: FamilyD
     }
     auto = `${short(tg)}の${link === 'father' ? '父' : '母'}`
   }
-  np.rel = input.rel.trim() || (people.length === 0 ? '本人' : auto || '—')
+  np.rel = input.rel.trim() || (people.length === 0 ? '本人' : auto || (tg && (link === 'son' || link === 'daughter') ? `${short(tg)}の${orderLabel(sex)}` : '—'))
   people.push(np)
+  // 長男・次女などを生まれ順で付け直す（順番を手で選んだときはそのまま）
+  if (np.parents.length && !order) renumberSiblings(people, np.parents[0], sex)
   const join = tg && link !== 'father' && link !== 'mother' && link !== 'none'
   const houses = data.houses.map((h) => (join && h.members.includes(tg.id) ? { ...h, members: [...h.members, id] } : h))
   return { data: touch({ ...data, people: recomputeGens(people), houses }), id }
 }
 
 const short = (p: Person) => p.name.split(/[ 　]/).pop() || p.name
+
+/**
+ * 同じ親の、同じ性別の子どもに、生まれ順で長男・次男…（長女・次女…）を付け直す。
+ * 生まれ年がわからない人はそのまま。自動で入った呼び方（「健の長男」など）も直す。
+ */
+export function renumberSiblings(people: Person[], parentId: string, sex: Person['sex']) {
+  if (!sex) return
+  const parent = people.find((p) => p.id === parentId)
+  const sibs = people.filter((p) => p.parents.includes(parentId) && p.sex === sex && p.y !== undefined).sort((a, b) => birthKey(a) - birthKey(b))
+  const fixed = new Set(people.filter((p) => p.parents.includes(parentId) && p.sex === sex && p.y === undefined && p.order).map((p) => p.order))
+  let n = 1
+  sibs.forEach((p) => {
+    while (fixed.has(n)) n++
+    const old = p.order
+    p.order = n++
+    if (parent && old !== p.order) {
+      const parents = p.parents.map((q) => people.find((x) => x.id === q)).filter(Boolean) as Person[]
+      const autoNames = parents.map((x) => `${short(x)}の${orderLabel(sex, old)}`)
+      if (!p.rel || p.rel === '—' || autoNames.includes(p.rel)) p.rel = `${short(parent)}の${orderLabel(sex, p.order)}`
+    }
+  })
+}
 
 /** 名前・生年月日などと、親・配偶者のつながりを直す */
 export function updatePerson(data: FamilyData, id: string, input: PersonInput, rel: RelationInput): FamilyData | string {
@@ -268,7 +285,7 @@ export function validate(x: unknown): FamilyData | null {
   if (!x || typeof x !== 'object') return null
   const d = x as FamilyData
   if (d.version !== 1 || !Array.isArray(d.people) || !Array.isArray(d.houses) || !Array.isArray(d.events)) return null
-  if (!d.people.every((p) => typeof p.id === 'string' && typeof p.name === 'string' && typeof p.y === 'number' && Array.isArray(p.parents))) return null
+  if (!d.people.every((p) => typeof p.id === 'string' && typeof p.name === 'string' && (p.y === undefined || typeof p.y === 'number') && Array.isArray(p.parents))) return null
   return d
 }
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ETO_CHARS, ETO_READS, ageInYear, ageLabelOn, birthEra, dateToParts, emptyParts, eraAt, etoChar, etoFull, partsToDate, today, yearEra, yearsForEto } from '../lib/dates'
+import { ETO_CHARS, ETO_READS, ageInYear, ageLabelOn, birthEra, dateToParts, emptyParts, eraAt, etoFull, partsToDate, today, yearEra, yearsForEto } from '../lib/dates'
 import { LINK_LABEL, orderLabel } from '../lib/family'
 import type { Link, PersonInput, RelationInput } from '../lib/family'
 import type { FamilyData, Person } from '../lib/types'
@@ -26,16 +26,14 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
           name: editing.name,
           rel: editing.rel === '—' ? '' : editing.rel,
           sex: editing.sex ?? '',
-          mode: editing.approx ? 'age' : 'birth',
-          birth: editing.approx ? emptyParts() : dateToParts(editing.y, editing.m, editing.d),
-          age: editing.approx ? String(today().y - editing.y) : '',
-          etoYear: '',
+          birth: dateToParts(editing.y, editing.m, editing.d),
+          approx: !!editing.approx,
           link: 'none',
           to: '',
           order: editing.order ? String(editing.order) : '',
           memo: editing.memo ?? '',
         }
-      : { name: '', rel: first ? '本人' : '', sex: '', mode: 'birth', birth: emptyParts(), age: '', etoYear: '', link: first ? 'none' : 'son', to: defaultTo ?? data.people[0]?.id ?? '', order: '', memo: '' },
+      : { name: '', rel: first ? '本人' : '', sex: '', birth: emptyParts(), approx: false, link: first ? 'none' : 'son', to: defaultTo ?? data.people[0]?.id ?? '', order: '', memo: '' },
   )
   const [rel, setRel] = useState<RelationInput>(() => ({
     father: editing ? editing.parents.find((q) => data.people.find((p) => p.id === q)?.sex !== 'f') ?? '' : '',
@@ -43,6 +41,8 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
     spouse: editing?.spouse ?? '',
   }))
   const [eto, setEto] = useState<number | null>(null)
+  const [helper, setHelper] = useState<'' | 'eto' | 'age'>('')
+  const [age, setAge] = useState('')
   const [err, setErr] = useState('')
   const up = (patch: Partial<PersonInput>) => {
     setF({ ...f, ...patch })
@@ -54,32 +54,47 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
   // 次の順番の候補（同じ親の同じ性別の子の数＋1）
   const nextOrder = target ? data.people.filter((p) => p.parents.includes(target.id) && p.sex === childSex).length + 1 : 1
 
-  // 自動で入る内容
-  let preview = '生まれた年（わかれば月日も）、今の年齢、干支のどれかを入れると、ここに年齢・十二支・和暦が出ます'
-  if (f.mode === 'birth') {
-    const r = partsToDate(f.birth)
-    if (typeof r === 'string') preview = r
-    else if (r) {
-      const p = { ...r } as Person
-      preview = `西暦：${r.y}年${r.m ? `${r.m}月${r.d}日` : '（月日不明）'}\n和暦：${r.m ? eraAt(r.y, r.m, r.d!) + `${r.m}月${r.d}日` : yearEra(r.y)}\n今の年齢：${r.m ? ageLabelOn(p, today()) : `${today().y - r.y}歳（今年の誕生日の後）`}\n十二支：${etoFull(r.y)}\n${year}年には：${ageInYear(p, year)}`
+  // 自動で入る内容（年は西暦に結びつけて表示）
+  const r = partsToDate(f.birth)
+  let preview = '生年月日は、わかるところだけで大丈夫です。空のままでも登録できます（年齢は「不明」になります）'
+  if (typeof r === 'string') preview = r
+  else if (r) {
+    const lines: string[] = []
+    if (r.y !== undefined) {
+      const p = { ...r, approx: f.approx } as Person
+      lines.push(`西暦：${r.y}年${r.m ? `${r.m}月${r.d}日` : '（月日不明）'}${f.approx ? '（今の年齢から推定）' : ''}`)
+      lines.push(`和暦：${r.m ? eraAt(r.y, r.m, r.d!) + `${r.m}月${r.d}日` : yearEra(r.y)}`)
+      lines.push(`十二支：${etoFull(r.y)}`)
+      lines.push(`今の年齢：${r.m && !f.approx ? ageLabelOn(p, today()) : `${f.approx ? '約' : ''}${today().y - r.y}歳（今年の誕生日の後）`}`)
+      lines.push(`${year}年には：${ageInYear(p, year)}`)
+    } else {
+      lines.push(`誕生日：${r.m}月${r.d}日（生まれ年は不明）`)
+      lines.push('年がわからなければ、下の「干支から選ぶ」「今の年齢から」で決められます')
     }
+    preview = lines.join('\n')
   }
-  if (f.mode === 'age') {
-    const a = parseInt(f.age.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)), 10)
-    if (!isNaN(a)) {
-      const y1 = today().y - a
-      preview = `生まれ年：${y1}年ごろ（${eraAt(y1, 12, 31)}）\n誕生日前なら${y1 - 1}年（${eraAt(y1 - 1, 12, 31)}）\n十二支：${etoChar(y1)}か${etoChar(y1 - 1)}（誕生日を入れると確定）\n誕生日がわからないため、カレンダーには出ません`
-    }
+  const setYear = (y: number, approx: boolean) => {
+    setF({ ...f, birth: { ...f.birth, era: '西暦', y: String(y) }, approx })
+    setErr('')
   }
-  if (f.mode === 'eto' && f.etoYear) {
-    const y = +f.etoYear
-    preview = `生まれ年：${y}年（${yearEra(y)}）\n十二支：${etoFull(y)}\n今年で${today().y - y}歳\n月日はあとで「編集」から足せます`
+  const applyAge = () => {
+    const a = parseInt(age.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)), 10)
+    if (isNaN(a) || a < 0 || a > 130) return setErr('年齢は0〜130で入れてください')
+    const t = today()
+    // 誕生日がわかっていれば、今年の誕生日が来たかどうかで正確に決まる
+    if (r && typeof r !== 'string' && r.m && r.d) {
+      const before = t.m < r.m || (t.m === r.m && t.d < r.d)
+      setYear(t.y - a - (before ? 1 : 0), false)
+    } else setYear(t.y - a, true)
+    setHelper('')
   }
 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault()
-    const r = onSave(isChild && !f.order ? { ...f, order: String(nextOrder) } : f, rel)
-    if (r) setErr(r)
+    // 生まれ年がわからず順番も選んでいないときは、今いるきょうだいの次にする
+    const noYear = !(r && typeof r !== 'string' && r.y !== undefined)
+    const res = onSave(isChild && !f.order && noYear ? { ...f, order: String(nextOrder) } : f, rel)
+    if (res) setErr(res)
   }
   const others = data.people.filter((p) => p.id !== editing?.id)
   const title = editing ? `${editing.name}を編集` : first ? '最初の1人を追加' : '人を追加'
@@ -115,8 +130,9 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
             </div>
             {isChild && (
               <div className="chips" role="group" aria-label="何番目の子か" style={{ marginTop: 8 }}>
+                <button type="button" aria-pressed={f.order === ''} onClick={() => up({ order: '' })}>生まれ順で自動</button>
                 {ORDER_OPTIONS.map((n) => (
-                  <button type="button" key={n} aria-pressed={(f.order || String(nextOrder)) === String(n)} onClick={() => up({ order: String(n) })}>
+                  <button type="button" key={n} aria-pressed={f.order === String(n)} onClick={() => up({ order: String(n) })}>
                     {orderLabel(childSex, n)}
                   </button>
                 ))}
@@ -177,38 +193,48 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
           </fieldset>
         )}
 
+        <DateFields
+          id="pBirth"
+          label="生年月日（西暦か和暦）"
+          value={f.birth}
+          onChange={(birth) => {
+            setF({ ...f, birth, approx: birth.y !== f.birth.y ? false : f.approx })
+            setErr('')
+          }}
+        />
         <div>
-          <span className="lb">生まれについて、わかるものを選んでください</span>
-          <div className="seg" role="group" aria-label="入力のしかた">
-            <button type="button" style={{ flex: 1 }} aria-pressed={f.mode === 'birth'} onClick={() => up({ mode: 'birth' })}>生年月日</button>
-            <button type="button" style={{ flex: 1 }} aria-pressed={f.mode === 'age'} onClick={() => up({ mode: 'age' })}>今の年齢</button>
-            <button type="button" style={{ flex: 1 }} aria-pressed={f.mode === 'eto'} onClick={() => up({ mode: 'eto' })}>干支</button>
+          <span className="lb">生まれ年がわからないときは</span>
+          <div className="chips">
+            <button type="button" aria-pressed={helper === 'eto'} onClick={() => setHelper(helper === 'eto' ? '' : 'eto')}>干支から選ぶ</button>
+            <button type="button" aria-pressed={helper === 'age'} onClick={() => setHelper(helper === 'age' ? '' : 'age')}>今の年齢から</button>
           </div>
         </div>
-
-        {f.mode === 'birth' && <DateFields id="pBirth" label="生年月日（西暦か和暦）" value={f.birth} onChange={(birth) => up({ birth })} />}
-        {f.mode === 'age' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <label className="sr" htmlFor="pAge">今の年齢</label>
-            <input id="pAge" inputMode="numeric" className="fld" style={{ width: 120 }} value={f.age} onChange={(e) => up({ age: e.target.value })} autoComplete="off" />
-            <span>歳</span>
+        {helper === 'age' && (
+          <div className="helper">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <label className="sr" htmlFor="pAge">今の年齢</label>
+              <input id="pAge" inputMode="numeric" className="fld" style={{ width: 100 }} value={age} onChange={(e) => setAge(e.target.value)} autoComplete="off" />
+              <span>歳</span>
+              <button type="button" className="btn btn-outline" onClick={applyAge}>この年齢で生まれ年を入れる</button>
+            </div>
+            <p className="s muted" style={{ marginTop: 6 }}>誕生日（月・日）も入れてあれば、生まれ年が正確に決まります</p>
           </div>
         )}
-        {f.mode === 'eto' && (
-          <div>
+        {helper === 'eto' && (
+          <div className="helper">
             <div className="chips eto" role="group" aria-label="干支">
               {ETO_CHARS.map((c, i) => (
-                <button type="button" key={c} aria-pressed={eto === i} onClick={() => { setEto(i); up({ etoYear: '' }) }} aria-label={`${c}（${ETO_READS[i]}）`}>
+                <button type="button" key={c} aria-pressed={eto === i} onClick={() => setEto(i)} aria-label={`${c}（${ETO_READS[i]}）`}>
                   {c}
                 </button>
               ))}
             </div>
             {eto !== null && (
               <>
-                <p className="lb" style={{ marginTop: 10 }}>{ETO_CHARS[eto]}年（{ETO_READS[eto]}）生まれの候補。近いものを選んでください</p>
+                <p className="lb" style={{ marginTop: 10 }}>{ETO_CHARS[eto]}年（{ETO_READS[eto]}）生まれの候補。選ぶと上の生年月日の「年」に入ります</p>
                 <div className="cands">
                   {yearsForEto(eto, 1900).map((y) => (
-                    <button type="button" key={y} aria-pressed={f.etoYear === String(y)} onClick={() => up({ etoYear: String(y) })}>
+                    <button type="button" key={y} aria-pressed={f.birth.era === '西暦' && f.birth.y === String(y)} onClick={() => { setYear(y, false); setHelper('') }}>
                       <span className="b">{y}年</span>
                       <span className="s">{yearEra(y)}</span>
                       <span className="s">今年{today().y - y}歳</span>
@@ -239,7 +265,7 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
           <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>{editing ? '保存する' : '追加する'}</button>
           {(!first || editing) && <button type="button" className="btn" onClick={onCancel}>やめる</button>}
         </div>
-        {editing && <p className="s muted">いまの生年月日：{editing.approx ? `${editing.y}年ごろ（推定）` : `${editing.y}年${editing.m ? `${editing.m}月${editing.d}日` : ''}（${birthEra(editing)}）`}</p>}
+        {editing && <p className="s muted">いまの生年月日：{editing.y === undefined ? (editing.m ? `${editing.m}月${editing.d}日（年は不明）` : '不明') : `${editing.y}年${editing.approx ? 'ごろ' : ''}${editing.m ? `${editing.m}月${editing.d}日` : ''}（${birthEra(editing)}）`}</p>}
       </form>
     </section>
   )

@@ -1,4 +1,7 @@
+import { birthKey } from './dates'
 import type { Person } from './types'
+
+const sexRank = (p: Person) => (p.sex === 'm' ? 0 : p.sex === 'f' ? 2 : 1)
 
 export const CARD_W = 176
 export const CARD_H = 84
@@ -60,25 +63,26 @@ export function layoutTree(people: Person[]): TreeLayout {
         const ks = blood.map((p) => pk(p) as number)
         const cs = u.map((p) => childAvg[p.id]).filter((x) => x !== undefined)
         u.k = ks.length ? Math.round(avg(ks)) : cs.length ? Math.round(avg(cs)) : null
-        u.by = Math.min(...(blood.length ? blood : u).map((p) => p.y))
+        u.by = Math.min(...(blood.length ? blood : u).map(birthKey))
         u.blood = blood
+        // 夫婦は夫が左、妻が右（性別がわからなければ年上が左）
+        if (u.length === 2) u.sort((a, b) => sexRank(a) - sexRank(b) || birthKey(a) - birthKey(b))
       })
       units.sort((a, b) => (a.k ?? 1e9) - (b.k ?? 1e9) || a.by - b.by)
-      units.forEach((u) => {
-        if (u.length < 2) return
-        if (u.blood.length === 2) {
-          u.sort((a, b) => (pk(a) as number) - (pk(b) as number))
-          return
-        }
-        if (u.blood.length === 0) {
-          u.sort((a, b) => a.y - b.y)
-          return
-        }
-        const b = u.blood[0]
-        const o = u.find((p) => p !== b) as Person
-        const sib = units.filter((w) => w.k === u.k)
-        const firstOfMany = sib.length > 1 && sib[0] === u
-        u.splice(0, 2, ...(firstOfMany ? [o, b] : [b, o]))
+      // きょうだいは年上が左、年下が右（配偶者の家の位置より優先）
+      const sibGroups: Record<string, { u: Unit; p: Person }[]> = {}
+      units.forEach((u) =>
+        u.forEach((p) => {
+          const ks = p.parents.filter((q) => np[q]).sort()
+          if (ks.length) (sibGroups[ks.join('|')] ??= []).push({ u, p })
+        }),
+      )
+      Object.values(sibGroups).forEach((g) => {
+        if (g.length < 2) return
+        const slots = g.map((x) => units.indexOf(x.u)).sort((a, b) => a - b)
+        const ordered = g.slice().sort((a, b) => birthKey(a.p) - birthKey(b.p) || (a.p.order ?? 50) - (b.p.order ?? 50))
+        if (new Set(slots).size !== slots.length) return
+        ordered.forEach((x, i) => (units[slots[i]] = x.u))
       })
       let cur = LEFT
       let i = 0

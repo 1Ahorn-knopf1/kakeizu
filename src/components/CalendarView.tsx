@@ -16,8 +16,8 @@ export function CalendarView({ data }: { data: FamilyData }) {
   for (let i = 0; i < first; i++) cells.push(null)
   for (let d = 1; d <= dim; d++) {
     const items: { text: string; kind: 'bd' | 'ev' }[] = data.people
-      .filter((p) => !p.approx && p.m === ym.m + 1 && p.d === d && ym.y >= p.y)
-      .map((p) => ({ text: `${shortName(p)} ${ym.y - p.y}歳`, kind: 'bd' as 'bd' | 'ev' }))
+      .filter((p) => p.m === ym.m + 1 && p.d === d && (p.y === undefined || ym.y >= p.y))
+      .map((p) => ({ text: p.y === undefined ? `${shortName(p)} 誕生日` : `${shortName(p)} ${p.approx ? '約' : ''}${ym.y - p.y}歳`, kind: 'bd' as 'bd' | 'ev' }))
       .concat(
         data.events
           .filter((e) => {

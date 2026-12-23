@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ageInYear, eraAt, fmt, parseDate } from '../lib/dates'
+import { ageInYear, birthKey, eraAt, fmt, parseDate } from '../lib/dates'
 import type { FamilyData, Person } from '../lib/types'
 import { eventPeople } from '../lib/views'
 
@@ -11,12 +11,13 @@ export function TimelineView({ data, year, onSelect }: Props) {
   const [tip, setTip] = useState<string>('')
   const people = data.people
   const top = Math.min(...people.map((p) => p.gen))
-  const minYear = Math.min(1940, Math.floor((Math.min(...people.map((p) => p.y)) - 5) / 10) * 10)
+  const known = people.filter((p) => p.y !== undefined).map((p) => p.y as number)
+  const minYear = Math.min(1940, Math.floor((Math.min(2000, ...known) - 5) / 10) * 10)
   const span = 2060 - minYear
   const X = (y: number) => 4 + ((y - minYear) * TRACK) / span
   const col = (g: number) => (g - top <= 0 ? '#8c96c8' : g - top === 1 ? '#2f3e8f' : '#1a2150')
   const sorted = useMemo(
-    () => people.slice().sort((a, b) => a.y - b.y || (a.m ?? 13) - (b.m ?? 13) || (a.d ?? 32) - (b.d ?? 32)),
+    () => people.slice().sort((a, b) => birthKey(a) - birthKey(b)),
     [people],
   )
   const H = 44 + sorted.length * 44
@@ -47,7 +48,7 @@ export function TimelineView({ data, year, onSelect }: Props) {
                   <span className="b">{p.name}</span>
                   <br />
                   <span className="s muted">
-                    {p.rel}・{p.approx ? `${p.y}年ごろ` : `${p.y}.${p.m}.${p.d}`}
+                    {p.rel}・{p.y === undefined ? '生年不明' : p.approx ? `${p.y}年ごろ` : p.m ? `${p.y}.${p.m}.${p.d}` : `${p.y}年`}
                   </span>
                 </button>
               </div>
@@ -66,7 +67,7 @@ export function TimelineView({ data, year, onSelect }: Props) {
               const r = 44 + i * 44
               return (
                 <div key={p.id}>
-                  <div style={{ position: 'absolute', left: X(p.y), width: X(2060) - X(p.y), top: r + 17, height: 10, borderRadius: 5, background: col(p.gen) }} />
+                  {p.y !== undefined && <div style={{ position: 'absolute', left: X(p.y), width: X(2060) - X(p.y), top: r + 17, height: 10, borderRadius: 5, background: col(p.gen) }} />}
                   {marks(p).map(({ e, d }) => (
                     <button
                       key={e.id}
@@ -77,7 +78,7 @@ export function TimelineView({ data, year, onSelect }: Props) {
                       style={{ left: X(d.y + (d.m - 1) / 12) - 6, top: r + 16 }}
                     />
                   ))}
-                  {year >= p.y && (
+                  {p.y !== undefined && year >= p.y && (
                     <span className="chip" style={{ left: Math.min(X(cy) + 6, TRACK - 60), top: r + 10 }}>
                       {ageInYear(p, year)}
                     </span>

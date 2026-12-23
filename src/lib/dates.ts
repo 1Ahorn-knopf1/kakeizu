@@ -64,7 +64,7 @@ export function fmt(d: YMD): string {
 
 /** その日付での満年齢。生まれる前なら null */
 export function ageOn(p: Pick<Person, 'y' | 'm' | 'd' | 'approx'>, on: YMD): number | null {
-  if (on.y < p.y) return null
+  if (p.y === undefined || on.y < p.y) return null
   if (p.approx || !p.m || !p.d) return on.y - p.y
   const before = on.m < p.m || (on.m === p.m && on.d < p.d)
   const a = on.y - p.y - (before ? 1 : 0)
@@ -73,16 +73,19 @@ export function ageOn(p: Pick<Person, 'y' | 'm' | 'd' | 'approx'>, on: YMD): num
 
 /** 年を指定したときの年齢（その年の誕生日を迎えた後） */
 export function ageInYear(p: Pick<Person, 'y' | 'approx'>, year: number): string {
+  if (p.y === undefined) return '年齢不明'
   if (year < p.y) return '誕生前'
   return (p.approx ? '約' : '') + (year - p.y) + '歳'
 }
 
-export function ageLabelOn(p: Person, on: YMD): string {
+export function ageLabelOn(p: Pick<Person, 'y' | 'm' | 'd' | 'approx'>, on: YMD): string {
+  if (p.y === undefined) return '年齢不明'
   const a = ageOn(p, on)
   return a === null ? '誕生前' : (p.approx ? '約' : '') + a + '歳'
 }
 
-export function birthEra(p: Person): string {
+export function birthEra(p: Pick<Person, 'y' | 'm' | 'd' | 'approx'>): string {
+  if (p.y === undefined) return '生まれ年不明'
   if (p.approx) return eraAt(p.y, 12, 31) + 'ごろ'
   if (!p.m || !p.d) return yearEra(p.y)
   return eraAt(p.y, p.m, p.d)
@@ -109,12 +112,20 @@ export const emptyParts = (): DateParts => ({ era: '西暦', y: '', m: '', d: ''
  * 入力欄の内容を日付にする。月・日は空でもよい（年だけわかる人のため）。
  * うまくいかないときはエラー文を返す。何も入っていなければ null。
  */
-export function partsToDate(p: DateParts, opts: { needDay?: boolean } = {}): { y: number; m?: number; d?: number } | string | null {
+export function partsToDate(p: DateParts, opts: { needDay?: boolean; needYear?: boolean } = {}): { y?: number; m?: number; d?: number } | string | null {
   const ys = normNum(p.y)
   const ms = normNum(p.m)
   const ds = normNum(p.d)
   if (!ys && !ms && !ds) return null
-  if (!ys) return '年を入れてください'
+  if ((ms || ds) && (!ms || !ds)) return '月と日は両方入れるか、両方空けてください'
+  if (!ys) {
+    if (opts.needYear) return '年を入れてください'
+    const m = parseInt(ms, 10)
+    const d = parseInt(ds, 10)
+    const dt = new Date(2000, m - 1, d)
+    if (m < 1 || m > 12 || dt.getMonth() !== m - 1 || dt.getDate() !== d) return 'その日付はありません'
+    return { m, d }
+  }
   let y = parseInt(ys, 10)
   if (p.era !== '西暦') {
     if (y < 1 || y > 99) return `${p.era}の年は1〜99で入れてください`
@@ -122,7 +133,6 @@ export function partsToDate(p: DateParts, opts: { needDay?: boolean } = {}): { y
   }
   if (y < 1850 || y > today().y + 1) return '年が正しくないようです'
   if (!ms && !ds) return opts.needDay ? '月と日も入れてください' : { y }
-  if (!ms || !ds) return '月と日は両方入れるか、両方空けてください'
   const m = parseInt(ms, 10)
   const d = parseInt(ds, 10)
   const dt = new Date(y, m - 1, d)
@@ -131,8 +141,19 @@ export function partsToDate(p: DateParts, opts: { needDay?: boolean } = {}): { y
   return { y, m, d }
 }
 
-export function dateToParts(y: number, m?: number, d?: number): DateParts {
-  return { era: '西暦', y: String(y), m: m ? String(m) : '', d: d ? String(d) : '' }
+export function dateToParts(y?: number, m?: number, d?: number): DateParts {
+  return { era: '西暦', y: y ? String(y) : '', m: m ? String(m) : '', d: d ? String(d) : '' }
+}
+
+/** 年月日をくらべるための数（年がわからない人はいちばん後ろ） */
+export function birthKey(p: Pick<Person, 'y' | 'm' | 'd' | 'order'>): number {
+  if (p.y === undefined) return 1e9 + (p.order ?? 50)
+  return p.y * 10000 + (p.m ?? 6) * 100 + (p.d ?? 15)
+}
+
+/** 干支の1文字（年がわからなければ空） */
+export function etoOf(p: Pick<Person, 'y'>): string {
+  return p.y === undefined ? '' : etoChar(p.y)
 }
 
 /** 干支から考えられる生まれ年（新しい順） */
