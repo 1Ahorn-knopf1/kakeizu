@@ -85,7 +85,8 @@ export function TreeView({ people, year, selected, onSelect }: Props) {
   const base = self ? self.gen : L.gens[0]
   const genName = (g: number) => {
     const d = g - base
-    return d === 0 ? (self ? '本人の世代' : '1段目') : d < 0 ? `${-d}世代上` : `${d}世代下`
+    if (!self) return `${L.gens.indexOf(g) + 1}段目`
+    return d === 0 ? '本人の世代' : d < 0 ? `${-d}世代上` : `${d}世代下`
   }
 
   return (

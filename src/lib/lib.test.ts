@@ -198,6 +198,36 @@ describe('並び順', () => {
   })
 })
 
+describe('きょうだいの追加', () => {
+  it('兄・妹を追加すると同じ親につながる', () => {
+    let d = sampleData()
+    const r = addPerson(d, inp({ name: '山田 兄', date: '2000-01-01', link: 'olderBrother', to: 'haruto' }))
+    if (typeof r === 'string') throw new Error(r)
+    d = r.data
+    const p = d.people.find((x) => x.id === r.id)!
+    expect(p.parents.sort()).toEqual(['ken', 'yumi'])
+    expect(p.order).toBe(1)
+    expect(d.people.find((x) => x.id === 'haruto')!.order).toBe(2)
+    expect(p.rel).toBe('陽翔の兄')
+  })
+  it('親が未登録でも、名前未登録の親をつくってつなぐ', () => {
+    const r = addPerson(sampleData(), inp({ name: '佐藤 妹', link: 'youngerSister', to: 'kazuko' }))
+    if (typeof r === 'string') throw new Error(r)
+    const p = r.data.people.find((x) => x.id === r.id)!
+    const k = r.data.people.find((x) => x.id === 'kazuko')!
+    expect(p.parents).toEqual(k.parents)
+    expect(p.parents.length).toBe(1)
+    checkLayout(r.data)
+  })
+  it('年がわからないときは、兄は前・弟は後ろの番目になる', () => {
+    let d = sampleData()
+    const a = addPerson(d, inp({ name: '山田 弟', link: 'youngerBrother', to: 'haruto' }))
+    if (typeof a === 'string') throw new Error(a)
+    d = a.data
+    expect(d.people.find((x) => x.id === a.id)!.order).toBe(2)
+  })
+})
+
 describe('推定の印', () => {
   it('年齢から年を決めたあと月日を入れたら、推定ではなくなる', () => {
     const d = sampleData()

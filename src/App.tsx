@@ -5,6 +5,7 @@ import { EventsView } from './components/EventsView'
 import { DetailPanel, EventForm, HouseForm, UpcomingCard, YearEventsCard } from './components/Panels'
 import { PersonForm } from './components/PersonForm'
 import { Settings } from './components/Settings'
+import { SharePanel } from './components/SharePanel'
 import { TimelineView } from './components/TimelineView'
 import { TreeView } from './components/TreeView'
 import { today, yearEra } from './lib/dates'
@@ -23,6 +24,7 @@ type Panel =
   | { t: 'event'; edit?: FamilyEvent }
   | { t: 'house'; edit?: House }
   | { t: 'settings' }
+  | { t: 'share' }
 type Status = { kind: 'local' | 'saving' | 'saved' | 'error' | 'conflict' | 'loading'; text: string }
 
 export default function App() {
@@ -256,6 +258,7 @@ export default function App() {
           {gh ? status.text : 'この端末だけに保存（GitHub 未接続）'}
         </span>
         <button className="btn" onClick={() => setPanel({ t: 'settings' })}>保存先・バックアップ</button>
+        <button className="btn" onClick={() => setPanel({ t: 'share' })} disabled={empty}>共有</button>
         <button className="btn btn-outline" onClick={() => setPanel({ t: 'event' })} disabled={empty}>＋ できごと</button>
         <button className="btn btn-primary" onClick={() => setPanel({ t: 'person' })}>＋ 人を追加</button>
       </header>
@@ -308,6 +311,7 @@ export default function App() {
         </div>
 
         <aside className="side">
+          {panel.t === 'share' && <SharePanel data={data} defaultCenter={sel} onClose={() => setPanel({ t: 'detail' })} />}
           {panel.t === 'settings' && (
             <Settings
               data={data}

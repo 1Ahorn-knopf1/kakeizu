@@ -142,6 +142,9 @@ export function PersonForm({ data, editing, defaultTo, year, onSave, onCancel, a
                 ))}
               </div>
             )}
+            {['olderBrother', 'youngerBrother', 'olderSister', 'youngerSister'].includes(f.link) && target && !target.parents.length && (
+              <p className="s muted" style={{ marginTop: 6 }}>{target.name}の親がまだ登録されていないので、「（名前未登録）」の親をつくってつなぎます。あとで名前を入れられます</p>
+            )}
             {(f.link === 'husband' || f.link === 'wife') && target && (
               <p className="s muted" style={{ marginTop: 6 }}>すでに登録してある{target.name}の子どもも、この人の子どもとしてつなぎます</p>
             )}

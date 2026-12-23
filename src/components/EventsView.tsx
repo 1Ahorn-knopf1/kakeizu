@@ -8,9 +8,10 @@ type Props = {
   onEditEvent: (e: FamilyEvent) => void
   onAddHouse: () => void
   onEditHouse: (h: House) => void
+  readOnly?: boolean
 }
 
-export function EventsView({ data, onEditEvent, onAddHouse, onEditHouse }: Props) {
+export function EventsView({ data, onEditEvent, onAddHouse, onEditHouse, readOnly }: Props) {
   const [filter, setFilter] = useState('all')
   const filters = [{ id: 'all', label: 'すべて' }, ...data.houses.map((h) => ({ id: h.id, label: h.name })), { id: 'person', label: '個人のできごと' }]
   const rows = data.events
@@ -29,7 +30,7 @@ export function EventsView({ data, onEditEvent, onAddHouse, onEditHouse }: Props
         ))}
       </div>
       {rows.length === 0 ? (
-        <p className="muted">まだできごとがありません。上の「＋ できごと」から追加できます。</p>
+        <p className="muted">{readOnly ? 'できごとはありません。' : 'まだできごとがありません。上の「＋ できごと」から追加できます。'}</p>
       ) : (
         <div className="tbl">
           <table className="t">
@@ -53,7 +54,7 @@ export function EventsView({ data, onEditEvent, onAddHouse, onEditHouse }: Props
                     <th scope="row">{e.title}{e.yearly ? '（毎年）' : ''}</th>
                     <td>{eventWho(data, e)}</td>
                     <td className="s muted">{agesAt(data, e)}</td>
-                    <td><button className="btn btn-sm" onClick={() => onEditEvent(e)}>編集</button></td>
+                    <td>{!readOnly && <button className="btn btn-sm" onClick={() => onEditEvent(e)}>編集</button>}</td>
                   </tr>
                 )
               })}
@@ -66,7 +67,7 @@ export function EventsView({ data, onEditEvent, onAddHouse, onEditHouse }: Props
         <h2>家族グループ</h2>
         <span className="s muted">「〇〇家」ごとにできごとをまとめられます。1人が複数の家に入れます。</span>
         <div className="grow" />
-        <button className="btn btn-outline" onClick={onAddHouse}>＋ 家族グループを作る</button>
+        {!readOnly && <button className="btn btn-outline" onClick={onAddHouse}>＋ 家族グループを作る</button>}
       </div>
       {data.houses.length === 0 ? (
         <p className="muted">まだ家族グループがありません。</p>
@@ -79,7 +80,7 @@ export function EventsView({ data, onEditEvent, onAddHouse, onEditHouse }: Props
                 {h.members.map((id) => data.people.find((p) => p.id === id)).filter(Boolean).map((p) => shortName(p!)).join('・') || 'メンバーなし'}
               </span>
               <span className="s" style={{ color: 'var(--accent)' }}>できごと {data.events.filter((e) => e.kind === 'family' && e.target === h.id).length}件</span>
-              <div><button className="btn btn-sm" onClick={() => onEditHouse(h)}>編集</button></div>
+              {!readOnly && <div><button className="btn btn-sm" onClick={() => onEditHouse(h)}>編集</button></div>}
             </div>
           ))}
         </div>

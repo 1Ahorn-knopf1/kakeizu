@@ -14,6 +14,7 @@ export function DetailPanel(props: {
   onAddEvent: () => void
   onRemove: () => void
   onAddParent: (parentId: string) => void
+  readOnly?: boolean
 }) {
   const { data, person: p, year } = props
   const parents = p.parents.map((q) => data.people.find((x) => x.id === q)).filter(Boolean) as Person[]
@@ -74,7 +75,7 @@ export function DetailPanel(props: {
           </>
         )}
       </dl>
-      {loneSpouse && (
+      {loneSpouse && !props.readOnly && (
         <div className="notice" style={{ marginTop: 12 }}>
           <p className="s">親が{lone!.name}だけになっています。{loneSpouse.name}も親にすると、線が夫婦の間から引かれます。</p>
           <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => props.onAddParent(loneSpouse.id)}>{loneSpouse.name}も親にする</button>
@@ -95,11 +96,11 @@ export function DetailPanel(props: {
           </div>
         ))}
       </div>
-      <div className="row-btns" style={{ marginTop: 12 }}>
+      {!props.readOnly && <div className="row-btns" style={{ marginTop: 12 }}>
         <button className="btn btn-sm" onClick={props.onEdit}>編集</button>
         <button className="btn btn-sm btn-outline" onClick={props.onAddEvent}>できごとを追加</button>
         <button className="btn btn-sm btn-danger" onClick={props.onRemove}>削除</button>
-      </div>
+      </div>}
     </section>
   )
 }

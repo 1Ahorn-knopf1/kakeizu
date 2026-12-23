@@ -9,7 +9,7 @@ export function emptyData(): FamilyData {
   return { version: 1, updatedAt: new Date().toISOString(), people: [], houses: [], events: [] }
 }
 
-export type Link = 'father' | 'mother' | 'son' | 'daughter' | 'husband' | 'wife' | 'none'
+export type Link = 'father' | 'mother' | 'son' | 'daughter' | 'husband' | 'wife' | 'olderBrother' | 'youngerBrother' | 'olderSister' | 'youngerSister' | 'none'
 
 export type PersonInput = {
   name: string
@@ -41,6 +41,10 @@ export const LINK_LABEL: Record<Link, string> = {
   daughter: '娘',
   husband: '夫',
   wife: '妻',
+  olderBrother: '兄',
+  youngerBrother: '弟',
+  olderSister: '姉',
+  youngerSister: '妹',
   none: 'つながりなし',
 }
 
@@ -146,7 +150,10 @@ export function addPerson(data: FamilyData, input: PersonInput): { data: FamilyD
   const id = newId()
   const topGen = people.length ? Math.min(...people.map((p) => p.gen)) : 1
   const link = input.link
-  const sex: Person['sex'] = link === 'father' || link === 'son' || link === 'husband' ? 'm' : link === 'mother' || link === 'daughter' || link === 'wife' ? 'f' : input.sex || undefined
+  const MALE: Link[] = ['father', 'son', 'husband', 'olderBrother', 'youngerBrother']
+  const FEMALE: Link[] = ['mother', 'daughter', 'wife', 'olderSister', 'youngerSister']
+  const sex: Person['sex'] = MALE.includes(link) ? 'm' : FEMALE.includes(link) ? 'f' : input.sex || undefined
+  const sibling = link === 'olderBrother' || link === 'youngerBrother' || link === 'olderSister' || link === 'youngerSister'
   const order = parseInt(normNum(input.order), 10) || undefined
   const death = resolveDeath(input, birth)
   if (typeof death === 'string') return death
@@ -172,6 +179,27 @@ export function addPerson(data: FamilyData, input: PersonInput): { data: FamilyD
     })
     auto = `${short(tg)}の${link === 'husband' ? '夫' : '妻'}`
   }
+  if (tg && sibling) {
+    // 親が未登録なら、名前の入っていない親を1人つくって、きょうだいとしてつなぐ
+    if (!tg.parents.length) {
+      const pid = newId()
+      people.push({ id: pid, name: '（名前未登録）', rel: `${short(tg)}の親`, gen: tg.gen - 1, parents: [], spouse: null })
+      tg.parents = [pid]
+    }
+    np.parents = tg.parents.slice()
+    np.gen = tg.gen
+    np.order = order
+    const older = link === 'olderBrother' || link === 'olderSister'
+    // 生まれ年がわからないときは、兄・姉なら相手より前、弟・妹なら後ろの番目にする
+    if (!order && np.y === undefined && tg.sex === sex && tg.order) {
+      const at = older ? tg.order : tg.order + 1
+      people.forEach((p) => {
+        if (p.sex === sex && p.parents.some((q) => np.parents.includes(q)) && p.order && p.order >= at) p.order += 1
+      })
+      np.order = at
+    }
+    auto = `${short(tg)}の${LINK_LABEL[link]}`
+  }
   if (tg && (link === 'father' || link === 'mother')) {
     if (tg.parents.length >= 2) return `${tg.name}の親はすでに2人います`
     if (tg.parents.some((q) => people.find((p) => p.id === q)?.sex === sex)) return `${tg.name}の${link === 'father' ? '父親' : '母親'}はすでに登録されています`
@@ -193,7 +221,7 @@ export function addPerson(data: FamilyData, input: PersonInput): { data: FamilyD
   np.rel = input.rel.trim() || (people.length === 0 ? '本人' : auto || (tg && (link === 'son' || link === 'daughter') ? `${short(tg)}の${orderLabel(sex)}` : '—'))
   people.push(np)
   // 長男・次女などを生まれ順で付け直す（順番を手で選んだときはそのまま）
-  if (np.parents.length && !order) renumberSiblings(people, np.parents[0], sex)
+  if (np.parents.length && !order && !(sibling && np.y === undefined)) renumberSiblings(people, np.parents[0], sex)
   const join = tg && link !== 'father' && link !== 'mother' && link !== 'none'
   const houses = data.houses.map((h) => (join && h.members.includes(tg.id) ? { ...h, members: [...h.members, id] } : h))
   return { data: touch({ ...data, people: recomputeGens(people), houses }), id }
