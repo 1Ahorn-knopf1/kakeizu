@@ -1,13 +1,86 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ageInYear, birthEra, etoChar } from '../lib/dates'
 import { CARD_H, CARD_W, STEP_Y, layoutTree } from '../lib/layout'
 import type { Person } from '../lib/types'
 
+const MIN = 0.2
+const MAX = 1.6
+
 type Props = { people: Person[]; year: number; selected: string | null; onSelect: (id: string) => void }
 
 export function TreeView({ people, year, selected, onSelect }: Props) {
-  const [zoom, setZoom] = useState(1)
   const L = useMemo(() => layoutTree(people), [people])
+  const box = useRef<HTMLDivElement>(null)
+  const fitZoom = useCallback(() => {
+    const w = box.current?.clientWidth ?? 800
+    return Math.max(MIN, Math.min(1, (w - 8) / L.width))
+  }, [L.width])
+  const [zoom, setZoomState] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 700 ? 0.5 : 1))
+  const zoomRef = useRef(zoom)
+  /** 指の間（cx, cy）を中心に拡大・縮小する */
+  const setZoom = useCallback((z: number, cx?: number, cy?: number) => {
+    const el = box.current
+    const nz = Math.max(MIN, Math.min(MAX, z))
+    const old = zoomRef.current
+    zoomRef.current = nz
+    setZoomState(nz)
+    if (el) {
+      const mx = cx ?? el.clientWidth / 2
+      const my = cy ?? el.clientHeight / 2
+      const sx = ((el.scrollLeft + mx) * nz) / old - mx
+      const sy = ((el.scrollTop + my) * nz) / old - my
+      requestAnimationFrame(() => {
+        el.scrollLeft = sx
+        el.scrollTop = sy
+      })
+    }
+  }, [])
+  // スマホでは最初に全体が入る大きさにする
+  useEffect(() => {
+    if (window.innerWidth >= 700) return
+    const id = requestAnimationFrame(() => setZoom(fitZoom()))
+    return () => cancelAnimationFrame(id)
+    // 最初の1回だけ
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // 2本指のピンチと、パソコンのトラックパッドのピンチ（ctrl＋ホイール）
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let start: { d: number; z: number } | null = null
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+    const mid = (t: TouchList) => {
+      const r = el.getBoundingClientRect()
+      return [(t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top]
+    }
+    const ts = (e: TouchEvent) => {
+      if (e.touches.length === 2) start = { d: dist(e.touches), z: zoomRef.current }
+    }
+    const tm = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || !start) return
+      e.preventDefault()
+      const [cx, cy] = mid(e.touches)
+      setZoom((start.z * dist(e.touches)) / start.d, cx, cy)
+    }
+    const te = (e: TouchEvent) => {
+      if (e.touches.length < 2) start = null
+    }
+    const wh = (e: WheelEvent) => {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      setZoom(zoomRef.current * Math.exp(-e.deltaY / 200), e.clientX - r.left, e.clientY - r.top)
+    }
+    el.addEventListener('touchstart', ts, { passive: true })
+    el.addEventListener('touchmove', tm, { passive: false })
+    el.addEventListener('touchend', te)
+    el.addEventListener('wheel', wh, { passive: false })
+    return () => {
+      el.removeEventListener('touchstart', ts)
+      el.removeEventListener('touchmove', tm)
+      el.removeEventListener('touchend', te)
+      el.removeEventListener('wheel', wh)
+    }
+  }, [setZoom])
   const self = people.find((p) => p.rel === '本人')
   const base = self ? self.gen : L.gens[0]
   const genName = (g: number) => {
@@ -21,12 +94,16 @@ export function TreeView({ people, year, selected, onSelect }: Props) {
         <h2>家系図</h2>
         <span className="s muted">{people.length}人・年齢は{year}年の誕生日を迎えた後の満年齢</span>
         <div className="grow" />
-        <div className="seg" role="group" aria-label="表示の大きさ">
-          <button aria-pressed={zoom < 1} onClick={() => setZoom(0.65)}>全体を見る</button>
-          <button aria-pressed={zoom === 1} onClick={() => setZoom(1)}>標準</button>
+        <div className="zoombar" role="group" aria-label="表示の大きさ">
+          <button className="btn" onClick={() => setZoom(zoom / 1.25)} aria-label="縮小">－</button>
+          <span className="s muted" style={{ minWidth: 40, textAlign: 'center' }} aria-live="polite">{Math.round(zoom * 100)}%</span>
+          <button className="btn" onClick={() => setZoom(zoom * 1.25)} aria-label="拡大">＋</button>
+          <button className="btn" onClick={() => setZoom(fitZoom())}>全体</button>
+          <button className="btn" onClick={() => setZoom(1)}>標準</button>
         </div>
       </div>
-      <div className="tree-scroll">
+      <p className="s muted" style={{ marginBottom: 6 }}>2本の指で広げる・つまむと拡大・縮小できます</p>
+      <div className="tree-scroll" ref={box}>
         <div style={{ position: 'relative', width: L.width * zoom, height: L.height * zoom }}>
           <div style={{ position: 'absolute', left: 0, top: 0, width: L.width, height: L.height, transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
             {L.gens.map((g, i) => (

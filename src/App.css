@@ -128,6 +128,31 @@ table.t tbody tr:last-child > * { border-bottom: none; }
 .empty-state { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; padding: 24px; }
 .steps-list { margin: 0; padding-left: 20px; line-height: 1.9; }
 
+/* 年月日の入力 */
+fieldset.datefields, fieldset.relbox { margin: 0; padding: 0; border: none; min-width: 0; }
+.date-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.date-row .era { width: 84px; padding: 0 6px; }
+.date-row .num { width: 72px; text-align: right; }
+.date-row .num2 { width: 50px; text-align: right; }
+.unit-wrap { display: inline-flex; align-items: center; gap: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips > button { min-height: 40px; min-width: 52px; padding: 0 12px; border: 1px solid var(--field); border-radius: 6px; background: var(--paper); }
+.chips > button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.chips.eto > button { min-width: 44px; font-size: var(--fs-l); }
+.cands { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; padding: 2px; }
+.cands > button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--field); border-radius: 6px; background: var(--paper); text-align: left; }
+.cands > button[aria-pressed='true'] { border: 2px solid var(--accent); background: var(--accent-soft); }
+.sheet-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.zoombar { display: flex; gap: 4px; align-items: center; }
+.zoombar .btn { min-height: 36px; min-width: 40px; padding: 0 10px; }
+.tree-scroll { touch-action: pan-x pan-y; overscroll-behavior: contain; }
+
+/* スマホ・タブレット：入力画面は画面全体に重ねて出す（スクロールしなくても見える） */
+@media (max-width: 900px) {
+  .card.sheet { position: fixed; inset: 0; z-index: 50; border-radius: 0; border: none; overflow-y: auto; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+  .card.sheet .sheet-head { position: sticky; top: -16px; background: var(--paper); padding: 8px 0; z-index: 1; border-bottom: 1px solid var(--line-soft); }
+}
+
 @media (max-width: 640px) {
   .topbar, .yearbar, .main { padding-left: 12px; padding-right: 12px; }
   .cal-cell { min-height: 60px; padding: 4px; }

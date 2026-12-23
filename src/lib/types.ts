@@ -9,6 +9,10 @@ export type Person = {
   d?: number
   /** 年齢から推定した生まれ年（誕生日は不明） */
   approx?: boolean
+  /** 性別（長男・長女などの表示に使う） */
+  sex?: 'm' | 'f'
+  /** きょうだいの中の順番（1=長、2=次、3=三…） */
+  order?: number
   /** 世代。数字が小さいほど上の世代 */
   gen: number
   parents: string[]

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ageOn, eraAt, etoFull, nextOccurrence, yearEra } from './dates'
-import { addPerson, removePerson, sampleData, saveEvent, validate } from './family'
+import { addPerson, removePerson, sampleData, saveEvent, updatePerson, validate } from './family'
+import type { Link, PersonInput } from './family'
+import { emptyParts, partsToDate, yearsForEto } from './dates'
 import { __test } from './github'
 import { CARD_W, layoutTree } from './layout'
 import type { FamilyData } from './types'
@@ -38,10 +40,46 @@ describe('年齢', () => {
   })
 })
 
+const inp = (o: Partial<PersonInput> & { date?: string }): PersonInput => {
+  const b = emptyParts()
+  if (o.date) {
+    const [y, m, d] = o.date.split('-')
+    Object.assign(b, { y, m: String(+m), d: String(+d) })
+  }
+  return { name: 'A', rel: '', sex: '', mode: 'birth', birth: b, age: '', etoYear: '', link: 'none', to: '', order: '', ...o }
+}
+
+describe('和暦・干支での入力', () => {
+  it('和暦で入れられる・月日は空でもよい', () => {
+    expect(partsToDate({ era: '昭和', y: '37', m: '4', d: '12' })).toEqual({ y: 1962, m: 4, d: 12 })
+    expect(partsToDate({ era: '平成', y: '元', m: '', d: '' })).toEqual({ y: 1989 })
+    expect(partsToDate({ era: '西暦', y: '１９６２', m: '', d: '' })).toEqual({ y: 1962 })
+    expect(partsToDate({ era: '西暦', y: '', m: '', d: '' })).toBeNull()
+  })
+  it('ありえない日付や元号の食い違いはエラー', () => {
+    expect(typeof partsToDate({ era: '西暦', y: '2001', m: '2', d: '30' })).toBe('string')
+    expect(typeof partsToDate({ era: '平成', y: '1', m: '1', d: '5' })).toBe('string')
+    expect(typeof partsToDate({ era: '西暦', y: '2001', m: '2', d: '' })).toBe('string')
+  })
+  it('干支から生まれ年の候補を出す', () => {
+    const ys = yearsForEto(2, 1900, 2026)
+    expect(ys).toContain(1962)
+    expect(ys.every((y) => (y - 4) % 12 === 2)).toBe(true)
+  })
+  it('干支で選んだ年で登録できる', () => {
+    const r = addPerson(sampleData(), inp({ name: '山田 梅', mode: 'eto', etoYear: '1926', link: 'mother', to: 'ichiro' }))
+    if (typeof r === 'string') throw new Error(r)
+    const p = r.data.people.find((x) => x.id === r.id)!
+    expect(p.y).toBe(1926)
+    expect(p.sex).toBe('f')
+    expect(p.gen).toBe(0)
+  })
+})
+
 describe('人の追加', () => {
   it('年齢だけでも登録でき、推定になる', () => {
     const d = sampleData()
-    const r = addPerson(d, { name: '田中 翔', rel: '妹の夫', mode: 'age', date: '', age: '20', link: 'spouse', to: 'sakura' })
+    const r = addPerson(d, inp({ name: '田中 翔', rel: '妹の夫', mode: 'age', age: '20', link: 'husband', to: 'sakura' }))
     if (typeof r === 'string') throw new Error(r)
     const p = r.data.people.find((x) => x.id === r.id)!
     expect(p.approx).toBe(true)
@@ -49,16 +87,37 @@ describe('人の追加', () => {
     expect(r.data.people.find((x) => x.id === 'sakura')!.spouse).toBe(r.id)
   })
   it('子どもは両親につながり、親の家族グループに入る', () => {
-    const r = addPerson(sampleData(), { name: '鈴木 陽', rel: 'いとこ', mode: 'birth', date: '2014-06-01', age: '', link: 'child', to: 'misaki' })
+    const r = addPerson(sampleData(), inp({ name: '鈴木 陽', date: '2014-06-01', link: 'son', order: '2', to: 'misaki' }))
     if (typeof r === 'string') throw new Error(r)
     const p = r.data.people.find((x) => x.id === r.id)!
     expect(p.parents.sort()).toEqual(['misaki', 'takashi'])
     expect(r.data.houses.find((h) => h.id === 'suzuki')!.members).toContain(r.id)
+    expect(p.rel).toBe('美咲の次男')
+  })
+  it('あとから配偶者を足すと、先に登録した子どもの親にもなる', () => {
+    let d = sampleData()
+    const a = addPerson(d, inp({ name: '佐藤 浩', date: '1980-08-08', link: 'son', to: 'masao' }))
+    if (typeof a === 'string') throw new Error(a)
+    d = a.data
+    const c = addPerson(d, inp({ name: '佐藤 優', date: '2012-02-02', link: 'daughter', to: a.id }))
+    if (typeof c === 'string') throw new Error(c)
+    d = c.data
+    expect(d.people.find((x) => x.id === c.id)!.parents).toEqual([a.id])
+    const w = addPerson(d, inp({ name: '佐藤 恵', date: '1982-01-01', link: 'wife', to: a.id }))
+    if (typeof w === 'string') throw new Error(w)
+    expect(w.data.people.find((x) => x.id === c.id)!.parents).toEqual([a.id, w.id])
+  })
+  it('編集で親・配偶者を付けかえられ、世代も直る', () => {
+    const d = sampleData()
+    const r = updatePerson(d, 'takashi', inp({ name: '鈴木 隆', date: '1978-10-02', sex: 'm' }), { father: 'masao', mother: 'kazuko', spouse: 'misaki' })
+    if (typeof r === 'string') throw new Error(r)
+    expect(r.people.find((x) => x.id === 'takashi')!.parents).toEqual(['masao', 'kazuko'])
+    expect(typeof updatePerson(d, 'ken', inp({ name: '山田 健', date: '1975-06-21' }), { father: 'haruto', mother: '', spouse: 'yumi' })).toBe('string')
   })
   it('まちがいはエラー文を返す', () => {
-    expect(addPerson(sampleData(), { name: '', rel: '', mode: 'birth', date: '2000-01-01', age: '', link: 'none', to: '' })).toBe('名前を入れてください')
-    expect(addPerson(sampleData(), { name: 'A', rel: '', mode: 'birth', date: '', age: '', link: 'none', to: '' })).toBe('生年月日を入れてください')
-    expect(typeof addPerson(sampleData(), { name: 'A', rel: '', mode: 'birth', date: '2000-01-01', age: '', link: 'spouse', to: 'ken' })).toBe('string')
+    expect(addPerson(sampleData(), inp({ name: '', date: '2000-01-01' }))).toBe('名前を入れてください')
+    expect(typeof addPerson(sampleData(), inp({}))).toBe('string')
+    expect(typeof addPerson(sampleData(), inp({ date: '2000-01-01', link: 'wife', to: 'ken' }))).toBe('string')
   })
   it('削除するとつながりとできごとも外れる', () => {
     const d = removePerson(sampleData(), 'haruto')
@@ -105,21 +164,21 @@ describe('家系図の配置', () => {
   it('サンプル（いとこ・母方の祖父母を含む）が重ならない', () => checkLayout(sampleData()))
   it('親戚を増やしても重ならない', () => {
     let d = sampleData()
-    const add = (name: string, link: 'child' | 'spouse' | 'parent', to: string, date: string) => {
-      const r = addPerson(d, { name, rel: '', mode: 'birth', date, age: '', link, to })
+    const add = (name: string, link: Link, to: string, date: string) => {
+      const r = addPerson(d, inp({ name, date, link, to }))
       if (typeof r === 'string') throw new Error(r)
       d = r.data
       return r.id
     }
-    add('田中 翔', 'spouse', 'sakura', '2005-01-01')
-    add('田中 結', 'child', 'sakura', '2026-10-01')
-    const g = add('山田 太郎', 'parent', 'ichiro', '1920-05-05')
-    const j = add('山田 二郎', 'child', g, '1952-03-03')
-    add('山田 久美', 'spouse', j, '1955-03-03')
-    add('山田 光', 'child', j, '1980-03-03')
-    const h = add('佐藤 浩', 'child', 'masao', '1980-08-08')
-    add('佐藤 優', 'child', h, '2012-02-02')
-    add('佐藤 舞', 'child', h, '2015-02-02')
+    add('田中 翔', 'husband', 'sakura', '2005-01-01')
+    add('田中 結', 'daughter', 'sakura', '2026-10-01')
+    const g = add('山田 太郎', 'father', 'ichiro', '1920-05-05')
+    const j = add('山田 二郎', 'son', g, '1952-03-03')
+    add('山田 久美', 'wife', j, '1955-03-03')
+    add('山田 光', 'son', j, '1980-03-03')
+    const h = add('佐藤 浩', 'son', 'masao', '1980-08-08')
+    add('佐藤 優', 'daughter', h, '2012-02-02')
+    add('佐藤 舞', 'daughter', h, '2015-02-02')
     checkLayout(d)
   })
 })

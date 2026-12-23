@@ -43,7 +43,7 @@ export function Settings(props: Props) {
   }
 
   return (
-    <section className="card edit" aria-label="保存先とバックアップ">
+    <section className="card edit sheet" id="panel-form" aria-label="保存先とバックアップ">
       <div className="head">
         <h2>保存先とバックアップ</h2>
         <div className="grow" />

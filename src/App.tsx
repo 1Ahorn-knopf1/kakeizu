@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
 import { CalendarView } from './components/CalendarView'
 import { EventsView } from './components/EventsView'
-import { DetailPanel, EventForm, HouseForm, PersonForm, UpcomingCard, YearEventsCard } from './components/Panels'
+import { DetailPanel, EventForm, HouseForm, UpcomingCard, YearEventsCard } from './components/Panels'
+import { PersonForm } from './components/PersonForm'
 import { Settings } from './components/Settings'
 import { TimelineView } from './components/TimelineView'
 import { TreeView } from './components/TreeView'
 import { today, yearEra } from './lib/dates'
-import { addPerson, emptyData, removeEvent, removeHouse, removePerson, sampleData, saveEvent, saveHouse, updatePerson, validate } from './lib/family'
-import type { PersonInput } from './lib/family'
+import { addPerson, emptyData, recomputeGens, removeEvent, removeHouse, removePerson, sampleData, saveEvent, saveHouse, touch, updatePerson, validate } from './lib/family'
+import type { PersonInput, RelationInput } from './lib/family'
 import { GhError, loadRemote, saveRemote } from './lib/github'
 import type { GhConfig } from './lib/github'
 import { clearAllLocal, loadGh, loadLocal, loadSync, saveGh, saveLocal, saveSync } from './lib/storage'
@@ -122,6 +123,21 @@ export default function App() {
     }
   }, [push, updateSync])
 
+  // スマホでは入力画面を前面に出す（画面の一番上から見えるように）
+  const sheetOpen = panel.t !== 'detail' || data.people.length === 0
+  useEffect(() => {
+    if (panel.t === 'detail') return
+    const el = document.getElementById('panel-form')
+    if (!el) return
+    el.scrollTop = 0
+    if (window.matchMedia('(min-width: 901px)').matches) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    el.querySelector<HTMLElement>('input, select, textarea')?.focus({ preventScroll: true })
+  }, [panel])
+  useEffect(() => {
+    const small = window.matchMedia('(max-width: 900px)').matches
+    document.body.style.overflow = small && sheetOpen && panel.t !== 'detail' ? 'hidden' : ''
+  }, [sheetOpen, panel])
+
   // 閉じる前に未保存があれば知らせる
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => {
@@ -198,9 +214,9 @@ export default function App() {
   const minYear = Math.min(1940, ...data.people.map((p) => Math.floor((p.y - 5) / 10) * 10))
   const setY = (y: number) => setYear(Math.max(minYear, Math.min(2060, y)))
 
-  const onSavePerson = (input: PersonInput): string | null => {
+  const onSavePerson = (input: PersonInput, rel: RelationInput): string | null => {
     if (panel.t === 'person' && panel.editId) {
-      const r = updatePerson(data, panel.editId, input)
+      const r = updatePerson(data, panel.editId, input, rel)
       if (typeof r === 'string') return r
       commit(r)
     } else {
@@ -341,6 +357,7 @@ export default function App() {
               editing={editingPerson}
               defaultTo={sel}
               year={year}
+              asSheet={panel.t === 'person'}
               onSave={onSavePerson}
               onCancel={() => setPanel({ t: 'detail' })}
             />
@@ -396,6 +413,10 @@ export default function App() {
               onEdit={() => setPanel({ t: 'person', editId: person.id })}
               onAddEvent={() => setPanel({ t: 'event' })}
               onRemove={onRemovePerson}
+              onAddParent={(pid) => {
+                const people = data.people.map((x) => (x.id === person.id && !x.parents.includes(pid) && x.parents.length < 2 ? { ...x, parents: [...x.parents, pid] } : x))
+                commit(touch({ ...data, people: recomputeGens(people) }))
+              }}
             />
           )}
           {!empty && <UpcomingCard data={data} />}

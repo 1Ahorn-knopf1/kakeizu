@@ -83,9 +83,66 @@ export function ageLabelOn(p: Person, on: YMD): string {
 }
 
 export function birthEra(p: Person): string {
-  if (p.approx || !p.m || !p.d) return eraAt(p.y, 12, 31) + 'ごろ'
+  if (p.approx) return eraAt(p.y, 12, 31) + 'ごろ'
+  if (!p.m || !p.d) return yearEra(p.y)
   return eraAt(p.y, p.m, p.d)
 }
+
+/* ---------- 和暦・西暦の手入力 ---------- */
+
+export const ERA_NAMES = ['西暦', '令和', '平成', '昭和', '大正', '明治'] as const
+export type EraName = (typeof ERA_NAMES)[number]
+const ERA_OFFSET: Record<Exclude<EraName, '西暦'>, number> = { 令和: 2018, 平成: 1988, 昭和: 1925, 大正: 1911, 明治: 1867 }
+
+/** 全角数字や「元」を半角の数字に */
+export function normNum(s: string): string {
+  return s
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/元/g, '1')
+    .replace(/[^0-9]/g, '')
+}
+
+export type DateParts = { era: EraName; y: string; m: string; d: string }
+export const emptyParts = (): DateParts => ({ era: '西暦', y: '', m: '', d: '' })
+
+/**
+ * 入力欄の内容を日付にする。月・日は空でもよい（年だけわかる人のため）。
+ * うまくいかないときはエラー文を返す。何も入っていなければ null。
+ */
+export function partsToDate(p: DateParts, opts: { needDay?: boolean } = {}): { y: number; m?: number; d?: number } | string | null {
+  const ys = normNum(p.y)
+  const ms = normNum(p.m)
+  const ds = normNum(p.d)
+  if (!ys && !ms && !ds) return null
+  if (!ys) return '年を入れてください'
+  let y = parseInt(ys, 10)
+  if (p.era !== '西暦') {
+    if (y < 1 || y > 99) return `${p.era}の年は1〜99で入れてください`
+    y += ERA_OFFSET[p.era]
+  }
+  if (y < 1850 || y > today().y + 1) return '年が正しくないようです'
+  if (!ms && !ds) return opts.needDay ? '月と日も入れてください' : { y }
+  if (!ms || !ds) return '月と日は両方入れるか、両方空けてください'
+  const m = parseInt(ms, 10)
+  const d = parseInt(ds, 10)
+  const dt = new Date(y, m - 1, d)
+  if (m < 1 || m > 12 || dt.getMonth() !== m - 1 || dt.getDate() !== d) return 'その日付はありません'
+  if (p.era !== '西暦' && eraAt(y, m, d).slice(0, 2) !== p.era) return `その日付は${eraAt(y, m, d)}です（${p.era}ではありません）`
+  return { y, m, d }
+}
+
+export function dateToParts(y: number, m?: number, d?: number): DateParts {
+  return { era: '西暦', y: String(y), m: m ? String(m) : '', d: d ? String(d) : '' }
+}
+
+/** 干支から考えられる生まれ年（新しい順） */
+export function yearsForEto(etoI: number, from = 1880, to = today().y): number[] {
+  const r: number[] = []
+  for (let y = to; y >= from; y--) if (etoIndex(y) === etoI) r.push(y)
+  return r
+}
+export const ETO_CHARS = '子丑寅卯辰巳午未申酉戌亥'.split('')
+export const ETO_READS = ETO_READ
 
 /** 今日から見て次に来るその月日（今日を含む）と、何日後か */
 export function nextOccurrence(m: number, d: number, from: YMD = today()): { date: YMD; days: number } {
