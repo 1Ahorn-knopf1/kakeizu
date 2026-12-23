@@ -276,7 +276,7 @@ export default function App() {
           {empty ? (
             <section className="card empty-state">
               <h2>家系図をはじめましょう</h2>
-              <p>右の欄から、まず「本人」を1人追加してください。そこから親・子ども・配偶者をつなげていきます。</p>
+              <p>「最初の1人を追加」の欄から、まず「本人」を1人追加してください。そこから親・子ども・配偶者をつなげていきます。</p>
               <p className="s muted">入れた情報はこのブラウザに保存されます。GitHub の非公開リポジトリにも保存したい場合は「保存先・バックアップ」から設定できます。</p>
               {!gh && <button className="btn" onClick={() => { const d = sampleData(); commit(d); setSel('haruto') }}>架空の家族で試してみる</button>}
             </section>
