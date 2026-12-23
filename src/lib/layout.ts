@@ -3,6 +3,23 @@ import type { Person } from './types'
 
 const sexRank = (p: Person) => (p.sex === 'm' ? 0 : p.sex === 'f' ? 2 : 1)
 
+/**
+ * きょうだいを左から並べる順にする。
+ * - 全員の生まれ年がわかっていれば、年上から
+ * - わからない人がいれば、長男・長女（1番目）→ 次男・次女（2番目）…の順。
+ *   順番が未設定の人は、同じ性別の中での生まれ順を使う。同じ番目なら年上、その次は男性を左に
+ */
+export function sortSiblings(list: Person[]): Person[] {
+  if (list.every((p) => p.y !== undefined)) return list.slice().sort((a, b) => birthKey(a) - birthKey(b) || sexRank(a) - sexRank(b))
+  const rank = (p: Person) => {
+    if (p.order) return p.order
+    if (p.y === undefined) return 99
+    const same = list.filter((q) => q.sex === p.sex && q.y !== undefined).sort((a, b) => birthKey(a) - birthKey(b))
+    return same.indexOf(p) + 1
+  }
+  return list.slice().sort((a, b) => rank(a) - rank(b) || birthKey(a) - birthKey(b) || sexRank(a) - sexRank(b))
+}
+
 export const CARD_W = 176
 export const CARD_H = 84
 export const STEP_X = 208
@@ -80,7 +97,8 @@ export function layoutTree(people: Person[]): TreeLayout {
       Object.values(sibGroups).forEach((g) => {
         if (g.length < 2) return
         const slots = g.map((x) => units.indexOf(x.u)).sort((a, b) => a - b)
-        const ordered = g.slice().sort((a, b) => birthKey(a.p) - birthKey(b.p) || (a.p.order ?? 50) - (b.p.order ?? 50))
+        const sorted = sortSiblings(g.map((x) => x.p))
+        const ordered = sorted.map((p) => g.find((x) => x.p === p)!)
         if (new Set(slots).size !== slots.length) return
         ordered.forEach((x, i) => (units[slots[i]] = x.u))
       })

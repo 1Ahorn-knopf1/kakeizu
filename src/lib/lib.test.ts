@@ -197,6 +197,29 @@ describe('並び順', () => {
   })
 })
 
+describe('年がわからないきょうだい', () => {
+  it('長男・長女が左、次男・次女がその右', () => {
+    let d = sampleData()
+    const add = (name: string, link: Link, order: string) => {
+      const r = addPerson(d, inp({ name, link, to: 'masao', order }))
+      if (typeof r === 'string') throw new Error(r)
+      d = r.data
+      return r.id
+    }
+    const jiro = add('佐藤 次郎', 'son', '2')
+    const jijo = add('佐藤 次女', 'daughter', '2')
+    const taro = add('佐藤 太郎', 'son', '1')
+    const L = layoutTree(d.people)
+    const x = (id: string) => L.pos[id].x
+    // 由美（長女・1977年生まれ）と太郎（長男・年不明）が、次郎・次女より左
+    expect(x(taro)).toBeLessThan(x(jiro))
+    expect(x(taro)).toBeLessThan(x(jijo))
+    expect(x('yumi')).toBeLessThan(x(jiro))
+    expect(x(jiro)).toBeLessThan(x(jijo))
+    checkLayout(d)
+  })
+})
+
 describe('家系図の配置', () => {
   it('サンプル（いとこ・母方の祖父母を含む）が重ならない', () => checkLayout(sampleData()))
   it('親戚を増やしても重ならない', () => {
